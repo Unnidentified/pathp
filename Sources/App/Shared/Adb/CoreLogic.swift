@@ -127,6 +127,37 @@ enum CoreLogic {
         return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
+    static func chunkShellItems<T>(
+        _ items: [T],
+        maxItems: Int = 40,
+        maxBytes: Int = 16_000,
+        quotedByteLength: (T) -> Int
+    ) -> [[T]] {
+        guard !items.isEmpty else { return [] }
+        let itemLimit = max(1, maxItems)
+        let byteLimit = max(1, maxBytes)
+        var chunks: [[T]] = []
+        var current: [T] = []
+        var currentBytes = 0
+
+        for item in items {
+            let itemLen = quotedByteLength(item)
+            let addedBytes = current.isEmpty ? itemLen : itemLen + 1
+            if !current.isEmpty && (current.count >= itemLimit || currentBytes + addedBytes > byteLimit) {
+                chunks.append(current)
+                current = [item]
+                currentBytes = itemLen
+            } else {
+                current.append(item)
+                currentBytes += addedBytes
+            }
+        }
+        if !current.isEmpty {
+            chunks.append(current)
+        }
+        return chunks
+    }
+
     static func normalizeRelativePath(_ raw: String) -> String {
         var cleaned = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
         while cleaned.hasPrefix("./") {

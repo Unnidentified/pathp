@@ -274,6 +274,22 @@ func testCharacterizationEdgeCases() {
         expect(q.hasPrefix("'") && q.hasSuffix("'"), "shellQuote should wrap in single quotes for \(s)")
     }
 
+    // chunkShellItems caps by item count and UTF-8 byte budget
+    expect(CoreLogic.chunkShellItems([String](), quotedByteLength: { $0.utf8.count }).isEmpty, "empty chunk list")
+    let short45 = (0..<45).map { "f\($0)" }
+    let shortChunks = CoreLogic.chunkShellItems(short45, maxItems: 40, maxBytes: 16_000) { CoreLogic.shellQuote($0).utf8.count }
+    expect(shortChunks.count == 2 && shortChunks[0].count == 40 && shortChunks[1].count == 5, "item-cap chunking failed")
+    let long40 = (0..<40).map { "/storage/emulated/0/" + String(repeating: "a", count: 3640) + "/\($0)" }
+    let longChunks = CoreLogic.chunkShellItems(long40, maxItems: 40, maxBytes: 16_000) { CoreLogic.shellQuote($0).utf8.count }
+    expect(longChunks.count > 1 && longChunks.flatMap { $0 } == long40, "long path chunking should split cleanly in order")
+    expect(longChunks.allSatisfy { $0.map { CoreLogic.shellQuote($0) }.joined(separator: " ").utf8.count <= 16_000 }, "every long chunk must fit byte budget")
+    let multibyte = (0..<4).map { _ in String(repeating: "é", count: 10) }
+    let mbChunks = CoreLogic.chunkShellItems(multibyte, maxItems: 40, maxBytes: 50) { CoreLogic.shellQuote($0).utf8.count }
+    expect(mbChunks.count == 2, "multibyte UTF-8 chunking should count bytes, got \(mbChunks.count)")
+    let oversized = [String(repeating: "x", count: 20_000), "small"]
+    let overChunks = CoreLogic.chunkShellItems(oversized, maxItems: 40, maxBytes: 16_000) { CoreLogic.shellQuote($0).utf8.count }
+    expect(overChunks.count == 2 && overChunks[0].count == 1 && overChunks[1] == ["small"], "oversized single item should stay its own chunk")
+
     // NTFS combo, dotfiles, and deduplication
     let combo = CoreLogic.scanNtfsIssues(relPaths: ["dir./bad:name ", ".nomedia", "./a./b", "a./b/"])
     expect(combo.count == 2, "expected 2 deduplicated NTFS issues, got \(combo.count)")

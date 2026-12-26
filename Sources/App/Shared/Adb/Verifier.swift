@@ -440,11 +440,11 @@ final class Verifier {
 
         onChunkProgress(0, 0, nil, nil)
 
-        var start = 0
-        while start < expectedFiles.count {
+        let chunks = CoreLogic.chunkShellItems(expectedFiles, maxItems: remoteChunkSize, maxBytes: 16_000) {
+            CoreLogic.shellQuote("./" + CoreLogic.normalizeRelativePath($0.relPath)).utf8.count
+        }
+        for chunk in chunks {
             if tracker.isCancelled { throw AdbError.cancelled }
-            let end = min(start + remoteChunkSize, expectedFiles.count)
-            let chunk = expectedFiles[start..<end]
             let args = chunk.map {
                 CoreLogic.shellQuote("./" + CoreLogic.normalizeRelativePath($0.relPath))
             }.joined(separator: " ")
@@ -474,7 +474,6 @@ final class Verifier {
             let remaining = Double(max(Int64(0), totalBytes - doneBytes))
             let eta: Double? = (speed > 0 && remaining > 0) ? (remaining / speed) : nil
             onChunkProgress(doneFiles, doneBytes, speed, eta)
-            start = end
         }
 
         return ParsedManifest(hashes: remoteHashes, malformedLines: remoteMalformed, duplicatePaths: remoteDuplicates)
