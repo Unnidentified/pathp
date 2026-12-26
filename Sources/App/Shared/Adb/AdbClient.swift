@@ -17,7 +17,7 @@ enum AdbError: LocalizedError {
         case .deviceUnauthorized(let serial):
             return "Device \(serial) is unauthorized."
         case .deviceOffline(let serial):
-            return "Device \(serial) is offline. Replug the USB cable and try again."
+            return "Device \(serial) is offline."
         case .commandFailed(let detail):
             return detail.isEmpty ? "adb command failed." : detail
         case .cancelled:
