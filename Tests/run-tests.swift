@@ -298,6 +298,9 @@ func testCharacterizationEdgeCases() {
     expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 100 0 100% /x\n") == 0, "df 0 available")
     expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 40 60 40% /mnt/my card\n") == 61440, "df mount with space")
     expect(CoreLogic.parseAndroidDfAvailableBytes("only one line") == nil, "df single line returns nil")
+    expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 110 -10 110% /x\n") == nil, "df negative available returns nil")
+    expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 0 9999999999999999 0% /x\n") == nil, "df overflow returns nil")
+    expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 0 \(Int64.max / 1024) 0% /x\n") == (Int64.max / 1024) * 1024, "df max safe value")
 
     // Formatter boundaries
     expect(CoreLogic.formatBytes(-100) == "0 B", "negative bytes clamped")
