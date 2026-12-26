@@ -238,15 +238,16 @@ enum CoreLogic {
             let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3 else { continue }
             let typeStr = String(parts[0]).trimmingCharacters(in: .whitespaces)
-            let size = Int64(String(parts[1]).trimmingCharacters(in: .whitespaces)) ?? 0
+            let size = max(0, Int64(String(parts[1]).trimmingCharacters(in: .whitespaces)) ?? 0)
             var name = String(parts[2])
             if name.hasPrefix("./") {
                 name.removeFirst(2)
             }
             if name.isEmpty || name == "." || name == ".." { continue }
             if !includeHidden && name.hasPrefix(".") { continue }
-            if seen.contains(name) { continue }
-            seen.insert(name)
+            let canonicalKey = name.precomposedStringWithCanonicalMapping
+            if seen.contains(canonicalKey) { continue }
+            seen.insert(canonicalKey)
 
             let isDir = (typeStr == "directory")
             entries.append(RemoteEntry(name: name, isDirectory: isDir, sizeBytes: isDir ? 0 : size))
