@@ -7,7 +7,8 @@ on:
 
 jobs:
   check:
-    runs-on: macos-latest
+    # Use x86_64 runner to avoid macos-latest arm64 capacity stalls; build-split.sh covers both arches.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Shell syntax
