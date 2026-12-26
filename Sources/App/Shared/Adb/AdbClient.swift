@@ -147,6 +147,11 @@ final class AdbClient {
         try? outWrite.close()
         try? errWrite.close()
 
+        // Re-check cancellation after proc.run() to close the race where cancelAll() ran before isRunning flipped true.
+        if tracker?.isCancelled == true && proc.isRunning {
+            proc.terminate()
+        }
+
         var outData = Data()
         var errData = Data()
         let group = DispatchGroup()
