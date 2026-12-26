@@ -268,6 +268,17 @@ func testCharacterizationEdgeCases() {
     expect(CoreLogic.parseSingleSha256("\(hUpper)  /file\n") == hLower, "single uppercase hex failed")
     expect(CoreLogic.parseSingleSha256("ERROR: \(hLower)") == nil, "hash not at line start should be rejected")
 
+    // GNU/toybox escaped lines and trailing delimiter checks.
+    let escManifest = CoreLogic.parseSha256Manifest("\\\(hLower)  ./a\\\\b.txt\n\\\(hUpper) *./line1\\nline2.txt\n\\\(hLower)  ./cr\\rname.txt\n")
+    expect(escManifest.malformedLines == 0, "escaped lines should not be malformed, got \(escManifest.malformedLines)")
+    expect(escManifest.hashes["a\\b.txt"] == hLower, "escaped backslash mismatch: \(escManifest.hashes)")
+    expect(escManifest.hashes["line1\nline2.txt"] == hLower, "escaped newline mismatch: \(escManifest.hashes)")
+    expect(escManifest.hashes["cr\rname.txt"] == hLower, "escaped CR mismatch: \(escManifest.hashes)")
+    expect(CoreLogic.parseSingleSha256("\\\(hLower)  /a\\\\b.txt\n") == hLower, "single escaped sha256 failed")
+    expect(CoreLogic.parseSingleSha256("\(hLower)garbage\n") == nil, "trailing garbage after hash should be rejected")
+    expect(CoreLogic.parseSingleSha256("\(hLower)\n") == hLower, "bare 64-hex line should pass")
+    expect(CoreLogic.parseSingleSha256("\(hLower)\t/file\n") == hLower, "tab-delimited hash should pass")
+
     // shellQuote with special characters
     for s in ["", "simple", "a b", "it's", "a\"b", "$HOME", "`id`", "a\\b", "*?[]", "-flag", "semi;colon", "a\tb", "a\nb"] {
         let q = CoreLogic.shellQuote(s)

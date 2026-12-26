@@ -271,11 +271,15 @@ enum CoreLogic {
 
     static func parseSingleSha256(_ output: String) -> String? {
         for rawLine in output.components(separatedBy: "\n") {
-            let line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            var line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            if line.hasPrefix("\\") {
+                line.removeFirst()
+            }
             guard line.count >= 64 else { continue }
             let hashEnd = line.index(line.startIndex, offsetBy: 64)
             let hashPart = String(line[..<hashEnd]).lowercased()
-            if isHex64(hashPart) {
+            guard isHex64(hashPart) else { continue }
+            if hashEnd == line.endIndex || line[hashEnd] == " " || line[hashEnd] == "\t" {
                 return hashPart
             }
         }
@@ -552,8 +556,13 @@ enum CoreLogic {
         var duplicates: [String] = []
 
         for rawLine in text.components(separatedBy: "\n") {
-            let line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            var line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
             if line.isEmpty { continue }
+            var isEscaped = false
+            if line.hasPrefix("\\") {
+                isEscaped = true
+                line.removeFirst()
+            }
             guard line.count > 66 else {
                 malformed += 1
                 continue
@@ -568,7 +577,8 @@ enum CoreLogic {
                 continue
             }
             let rawPath = String(line[sepEnd...])
-            let normPath = normalizeRelativePath(rawPath)
+            let unescapedPath = isEscaped ? unescapeSha256Path(rawPath) : rawPath
+            let normPath = normalizeRelativePath(unescapedPath)
             if normPath.isEmpty {
                 malformed += 1
                 continue
@@ -580,6 +590,37 @@ enum CoreLogic {
         }
 
         return ParsedManifest(hashes: hashes, malformedLines: malformed, duplicatePaths: duplicates)
+    }
+
+    private static func unescapeSha256Path(_ raw: String) -> String {
+        var result = ""
+        result.reserveCapacity(raw.count)
+        var i = raw.startIndex
+        while i < raw.endIndex {
+            let ch = raw[i]
+            if ch == "\\" {
+                let next = raw.index(after: i)
+                if next < raw.endIndex {
+                    let esc = raw[next]
+                    if esc == "\\" {
+                        result.append("\\")
+                        i = raw.index(after: next)
+                        continue
+                    } else if esc == "n" {
+                        result.append("\n")
+                        i = raw.index(after: next)
+                        continue
+                    } else if esc == "r" {
+                        result.append("\r")
+                        i = raw.index(after: next)
+                        continue
+                    }
+                }
+            }
+            result.append(ch)
+            i = raw.index(after: i)
+        }
+        return result
     }
 
     private static func isHex64(_ value: String) -> Bool {
