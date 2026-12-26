@@ -212,7 +212,7 @@ final class RemoteBrowserSheet: NSObject, NSOutlineViewDataSource, NSOutlineView
         content.addSubview(scroll)
         self.outlineView = ov
 
-        let st = NSTextField(labelWithString: "Expand folders with triangles, double-click to open.")
+        let st = NSTextField(labelWithString: "Expand folders with arrows, double-click to open.")
         st.translatesAutoresizingMaskIntoConstraints = false
         st.font = .systemFont(ofSize: 11)
         st.textColor = .secondaryLabelColor
@@ -571,7 +571,7 @@ final class RemoteBrowserSheet: NSObject, NSOutlineViewDataSource, NSOutlineView
         if rootNodes.isEmpty {
             statusLabel.stringValue = "Empty folder. Click Select to use this folder."
         } else {
-            statusLabel.stringValue = "Click triangle to expand, double-click folder to open."
+            statusLabel.stringValue = "Click arrow to expand, double-click folder to open."
         }
     }
 
