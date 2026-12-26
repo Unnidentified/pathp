@@ -388,10 +388,11 @@ enum CoreLogic {
             line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
         }
         // Standard columns: Filesystem, 1K-blocks, Used, Available, Use%, Mounted-on
-        guard dataTokens.count >= 4, let availKB = Int64(dataTokens[3]) else {
+        guard dataTokens.count >= 4, let availKB = Int64(dataTokens[3]), availKB >= 0 else {
             return nil
         }
-        return availKB * 1024
+        let (bytes, overflow) = availKB.multipliedReportingOverflow(by: 1024)
+        return overflow ? nil : bytes
     }
 
     static func computeOverwritePaths(localRelPaths: [String], remoteExistingPaths: [String]) -> [String] {
