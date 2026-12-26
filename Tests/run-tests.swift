@@ -100,6 +100,31 @@ func testSha256ManifestAndNfcComparison() {
     expect(badReport.mismatched == [nfcName], "expected 1 mismatch")
     expect(badReport.missing == ["sub/file.bin"], "expected 1 missing")
     expect(badReport.extra == ["extra.txt"], "expected 1 extra")
+
+    // Missing expected path omitted from source manifest must fail verification.
+    let partialSrc = CoreLogic.parseSha256Manifest("\(h1)  ./a.txt\n\(h2)  ./b.txt\n")
+    let fullDst = CoreLogic.parseSha256Manifest("\(h1)  ./a.txt\n\(h2)  ./b.txt\n\(h3)  ./c.txt\n")
+    let omittedSrcReport = CoreLogic.compareHashManifests(source: partialSrc, destination: fullDst, expectedPaths: ["a.txt", "b.txt", "c.txt"])
+    expect(!omittedSrcReport.isClean, "omitted source expected path should fail verification")
+    expect(omittedSrcReport.totalExpected == 3, "expected totalExpected=3, got \(omittedSrcReport.totalExpected)")
+    expect(omittedSrcReport.missing == ["c.txt"], "expected c.txt missing, got \(omittedSrcReport.missing)")
+    expect(omittedSrcReport.matched == 2, "expected 2 matched, got \(omittedSrcReport.matched)")
+
+    // Expected path omitted from both manifests must also fail verification.
+    let partialDst = CoreLogic.parseSha256Manifest("\(h1)  ./a.txt\n\(h2)  ./b.txt\n")
+    let bothMissing = CoreLogic.compareHashManifests(source: partialSrc, destination: partialDst, expectedPaths: ["a.txt", "b.txt", "c.txt"])
+    expect(!bothMissing.isClean && bothMissing.totalExpected == 3 && bothMissing.missing == ["c.txt"], "both-missing expected path failed: \(bothMissing)")
+
+    // Duplicate normalized paths in source or destination must fail verification.
+    let dupSrc = CoreLogic.parseSha256Manifest("\(h1)  ./\(nfcName)\n\(h2)  ./\(nfdName)\n")
+    let cleanOne = CoreLogic.parseSha256Manifest("\(h2)  ./\(nfcName)\n")
+    let dupSrcReport = CoreLogic.compareHashManifests(source: dupSrc, destination: cleanOne, expectedPaths: ["./\(nfdName)"])
+    expect(!dupSrcReport.isClean, "duplicate source path should fail verification")
+    expect(dupSrcReport.summaryLine.contains("duplicate"), "summary should mention duplicate: \(dupSrcReport.summaryLine)")
+
+    let dupDstReport = CoreLogic.compareHashManifests(source: cleanOne, destination: dupSrc, expectedPaths: [nfcName])
+    expect(!dupDstReport.isClean, "duplicate destination path should fail verification")
+    expect(dupDstReport.summaryLine.contains("duplicate"), "summary should mention duplicate: \(dupDstReport.summaryLine)")
 }
 
 func testShellQuoteAndFormatting() {
