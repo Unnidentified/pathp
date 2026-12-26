@@ -434,6 +434,7 @@ final class Verifier {
         let startTime = Date()
         var remoteHashes: [String: String] = [:]
         var remoteMalformed = 0
+        var remoteDuplicates: [String] = []
         var doneFiles = 0
         var doneBytes: Int64 = 0
 
@@ -459,7 +460,11 @@ final class Verifier {
             }
             let parsed = CoreLogic.parseSha256Manifest(res.stdout)
             remoteMalformed += parsed.malformedLines
+            remoteDuplicates.append(contentsOf: parsed.duplicatePaths)
             for (k, v) in parsed.hashes {
+                if remoteHashes[k] != nil {
+                    remoteDuplicates.append(k)
+                }
                 remoteHashes[k] = v
             }
             doneFiles += chunk.count
@@ -472,7 +477,7 @@ final class Verifier {
             start = end
         }
 
-        return ParsedManifest(hashes: remoteHashes, malformedLines: remoteMalformed, duplicatePaths: [])
+        return ParsedManifest(hashes: remoteHashes, malformedLines: remoteMalformed, duplicatePaths: remoteDuplicates)
     }
 
     private static func hashLocalSequential(

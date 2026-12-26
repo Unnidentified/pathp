@@ -73,10 +73,32 @@ struct VerificationReport: Equatable {
     let mismatched: [String]
     let sourceMalformed: Int
     let destMalformed: Int
+    let duplicatePaths: [String]
+
+    init(
+        totalExpected: Int,
+        matched: Int,
+        missing: [String],
+        extra: [String],
+        mismatched: [String],
+        sourceMalformed: Int,
+        destMalformed: Int,
+        duplicatePaths: [String] = []
+    ) {
+        self.totalExpected = totalExpected
+        self.matched = matched
+        self.missing = missing
+        self.extra = extra
+        self.mismatched = mismatched
+        self.sourceMalformed = sourceMalformed
+        self.destMalformed = destMalformed
+        self.duplicatePaths = duplicatePaths
+    }
 
     var isClean: Bool {
         missing.isEmpty && extra.isEmpty && mismatched.isEmpty
             && sourceMalformed == 0 && destMalformed == 0
+            && duplicatePaths.isEmpty
             && matched == totalExpected
     }
 
@@ -90,6 +112,9 @@ struct VerificationReport: Equatable {
         if !mismatched.isEmpty { parts.append("\(mismatched.count) mismatched") }
         if sourceMalformed > 0 || destMalformed > 0 {
             parts.append("\(sourceMalformed + destMalformed) malformed hash lines")
+        }
+        if !duplicatePaths.isEmpty {
+            parts.append("\(duplicatePaths.count) duplicate")
         }
         return "Verification failed: " + parts.joined(separator: ", ") + "."
     }
@@ -548,9 +573,11 @@ enum CoreLogic {
         let srcKeys = Set(srcMap.keys)
         let dstKeys = Set(dstMap.keys)
 
-        let missing = srcKeys.subtracting(dstKeys).sorted()
+        let normalizedExpected = expectedPaths.map { Set($0.map { normalizeRelativePath($0) }) }
+        let requiredKeys = normalizedExpected.map { $0.union(srcKeys) } ?? srcKeys
+        let missing = requiredKeys.subtracting(srcKeys.intersection(dstKeys)).sorted()
         let extra: [String]
-        if let expected = expectedPaths {
+        if let expected = normalizedExpected {
             extra = dstKeys.subtracting(expected).sorted()
         } else {
             extra = dstKeys.subtracting(srcKeys).sorted()
@@ -567,14 +594,17 @@ enum CoreLogic {
             }
         }
 
+        let duplicates = Array(Set(source.duplicatePaths).union(destination.duplicatePaths)).sorted()
+
         return VerificationReport(
-            totalExpected: srcKeys.count,
+            totalExpected: requiredKeys.count,
             matched: matched,
             missing: missing,
             extra: extra,
             mismatched: mismatched,
             sourceMalformed: source.malformedLines,
-            destMalformed: destination.malformedLines
+            destMalformed: destination.malformedLines,
+            duplicatePaths: duplicates
         )
     }
 
