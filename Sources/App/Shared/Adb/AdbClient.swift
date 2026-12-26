@@ -207,6 +207,12 @@ final class AdbClient {
         let quoted = CoreLogic.shellQuote(remotePath)
         let cmd = "if [ -d \(quoted) ]; then echo DIR; elif [ -f \(quoted) ]; then echo \"FILE $(stat -L -c '%s' \(quoted))\"; else echo NONE; fi"
         let res = try runProcess(executable: adbPath, arguments: ["-s", serial, "shell", cmd])
+        if res.exitCode != 0 {
+            let err = res.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let out = res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = err.isEmpty ? out : err
+            throw AdbError.commandFailed(detail.isEmpty ? "Cannot inspect \(remotePath) on device." : detail)
+        }
         return CoreLogic.parseRemotePathKind(res.stdout)
     }
 
