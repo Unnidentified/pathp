@@ -208,6 +208,90 @@ func testParseRemoteEntriesAndPathKind() {
     expect(CoreLogic.parseSingleSha256("\(hash)  /storage/emulated/0/ports.zip\n") == hash, "parseSingleSha256 failed")
 }
 
+func testCharacterizationEdgeCases() {
+    // Device parsing edges
+    expect(CoreLogic.parseAdbDevices("").isEmpty, "empty devices output should be empty")
+    expect(CoreLogic.parseAdbDevices("List of devices attached\r\n\r\n").isEmpty, "header-only CRLF should be empty")
+    expect(CoreLogic.parseAdbDevices("* daemon not running\nList of devices attached\n\n").isEmpty, "noise-only should be empty")
+    let multiState = CoreLogic.parseAdbDevices("List of devices attached\r\nS1\tdevice model:Pixel_9_Pro product:komodo\r\nS2\trecovery\r\nBAD\r\n")
+    expect(multiState.count == 2, "expected 2 valid device rows, got \(multiState.count)")
+    expect(multiState[0].model == "Pixel 9 Pro" && multiState[0].isReady, "underscore model replace failed")
+    expect(multiState[1].state == "recovery" && !multiState[1].isReady, "recovery state should not be ready")
+
+    // Remote files and directories parsing
+    let rf = CoreLogic.parseRemoteFiles("123 ./normal.txt\n456 ./file with spaces.txt\n789 ./dir/ file.txt\n10 ./trailing \n20 ./cr\r\nbad\nabc ./x\n0 ./empty.bin\n50 ./\n")
+    expect(rf.count == 6, "expected 6 parsed remote files, got \(rf.count)")
+    expect(rf.contains(RemoteFile(relPath: "dir/ file.txt", sizeBytes: 789)), "leading space component lost")
+    expect(rf.contains(RemoteFile(relPath: "trailing ", sizeBytes: 10)), "trailing space lost")
+    expect(rf.contains(RemoteFile(relPath: "empty.bin", sizeBytes: 0)), "zero-byte file lost")
+    expect(CoreLogic.parseRemoteDirectories("./\n.\n./a\n./a/b\r\n./trailing \n\n") == ["a", "a/b", "trailing "], "remote dirs mismatch")
+
+    // Remote entry tab preservation and path kind edges
+    let tabEntry = CoreLogic.parseRemoteEntries("regular file\t10\t./a\tb.txt\n", includeHidden: false)
+    expect(tabEntry.count == 1 && tabEntry[0].name == "a\tb.txt", "tab inside filename should stay intact")
+    expect(CoreLogic.parseRemotePathKind("DIR\r\n") == .directory, "DIR CRLF failed")
+    expect(CoreLogic.parseRemotePathKind("FILE 0\n") == .file(sizeBytes: 0), "FILE 0 failed")
+    expect(CoreLogic.parseRemotePathKind("FILE 9999999999999\n") == .file(sizeBytes: 9999999999999), "FILE >4GB failed")
+    expect(CoreLogic.parseRemotePathKind("") == .missing, "empty path kind should be missing")
+
+    // Manifest parsing uppercase hex, binary mode, invalid lines
+    let hUpper = String(repeating: "B", count: 64)
+    let hLower = hUpper.lowercased()
+    let pm = CoreLogic.parseSha256Manifest("\(hUpper) *./bin.dat\nshort\n\(String(repeating: "z", count: 64))  ./bad.txt\n\(hLower) ./onespace.txt\n\(hLower)  ./\n")
+    expect(pm.hashes == ["bin.dat": hLower], "binary mode uppercase manifest mismatch: \(pm.hashes)")
+    expect(pm.malformedLines == 4, "expected 4 malformed lines, got \(pm.malformedLines)")
+    expect(CoreLogic.parseSingleSha256("\(hUpper)  /file\n") == hLower, "single uppercase hex failed")
+    expect(CoreLogic.parseSingleSha256("ERROR: \(hLower)") == nil, "hash not at line start should be rejected")
+
+    // shellQuote with special characters
+    for s in ["", "simple", "a b", "it's", "a\"b", "$HOME", "`id`", "a\\b", "*?[]", "-flag", "semi;colon", "a\tb", "a\nb"] {
+        let q = CoreLogic.shellQuote(s)
+        expect(q.hasPrefix("'") && q.hasSuffix("'"), "shellQuote should wrap in single quotes for \(s)")
+    }
+
+    // NTFS combo, dotfiles, and deduplication
+    let combo = CoreLogic.scanNtfsIssues(relPaths: ["dir./bad:name ", ".nomedia", "./a./b", "a./b/"])
+    expect(combo.count == 2, "expected 2 deduplicated NTFS issues, got \(combo.count)")
+    expect(combo.first { $0.relPath == "dir./bad:name " }?.reasons.count == 3, "combo reasons mismatch")
+
+    // Pull planning edges
+    let emptyPlan = CoreLogic.planPullTasks(files: [], directories: ["empty1", "empty2/nested"], skipNomedia: true)
+    expect(emptyPlan.tasks.count == 2 && emptyPlan.dirsToCreate.isEmpty, "empty dirs should stay whole tasks")
+    let nmOnly = CoreLogic.planPullTasks(files: [RemoteFile(relPath: "a/.nomedia", sizeBytes: 0)], directories: ["a"], skipNomedia: true)
+    expect(nmOnly.skippedNomediaCount == 1 && nmOnly.dirsToCreate == ["a"] && nmOnly.tasks.isEmpty, "nomedia-only dir mismatch")
+    let falseNm = CoreLogic.planPullTasks(files: [RemoteFile(relPath: "foo.nomedia", sizeBytes: 5)], directories: [], skipNomedia: true)
+    expect(falseNm.skippedNomediaCount == 0 && falseNm.tasks.count == 1, "foo.nomedia should not be skipped")
+
+    // Validator boundary cases
+    expect(CoreLogic.validatePullPaths(origin: "/Users/", destination: "/tmp") != nil, "/Users/ origin rejected")
+    expect(CoreLogic.validatePullPaths(origin: "/UsersFoo/bar", destination: "/tmp") == nil, "/UsersFoo not false-positive")
+    expect(CoreLogic.validatePushPaths(origin: "/storage/", destination: "/sdcard") != nil, "/storage/ origin rejected")
+    expect(CoreLogic.validatePushPaths(origin: "/Users/me", destination: "/private/tmp") != nil, "/private/tmp dest rejected")
+    expect(CoreLogic.validatePullPaths(origin: "", destination: "") == nil, "empty pull paths return nil")
+
+    // df -k edge cases
+    expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 100 0 100% /x\n") == 0, "df 0 available")
+    expect(CoreLogic.parseAndroidDfAvailableBytes("Header\n/dev/fuse 100 40 60 40% /mnt/my card\n") == 61440, "df mount with space")
+    expect(CoreLogic.parseAndroidDfAvailableBytes("only one line") == nil, "df single line returns nil")
+
+    // Formatter boundaries
+    expect(CoreLogic.formatBytes(-100) == "0 B", "negative bytes clamped")
+    expect(CoreLogic.formatBytes(0) == "0 B", "zero bytes")
+    expect(CoreLogic.formatBytes(1023) == "1023 B", "1023 bytes")
+    expect(CoreLogic.formatBytes(1024) == "1.0 KB", "1024 bytes")
+    expect(CoreLogic.formatBytes(1024 * 1024 * 1024) == "1.00 GB", "1 GB")
+    expect(CoreLogic.formatSpeed(0) == "0 MB/s", "zero speed")
+    expect(CoreLogic.formatSpeed(-5) == "0 MB/s", "negative speed")
+    expect(CoreLogic.formatEta(seconds: 0) == "", "eta 0")
+    expect(CoreLogic.formatEta(seconds: -10) == "", "eta negative")
+    expect(CoreLogic.formatEta(seconds: .nan) == "", "eta NaN")
+    expect(CoreLogic.formatEta(seconds: .infinity) == "", "eta infinity")
+    expect(CoreLogic.formatEta(seconds: 59.5) == "~1 min left", "eta 59.5s")
+    expect(CoreLogic.formatEta(seconds: 3599) == "~1 hr left", "eta 3599s")
+    expect(CoreLogic.accessibleStatusText("a\n  b \n\nc") == "a, b, c", "accessible text flatten")
+    expect(CoreLogic.formatPushFailureReport(phase: "push", file: nil, reason: "  ", written: [], partial: nil, notStarted: []).contains("unknown error"), "empty failure reason fallback")
+}
+
 func testEffectiveDestinationAndStructure() {
     expect(CoreLogic.defaultMaintainFolderStructure == true, "maintainFolderStructure default should be true")
 
@@ -389,6 +473,7 @@ enum TestRunner {
         testSha256ManifestAndNfcComparison()
         testShellQuoteAndFormatting()
         testParseRemoteEntriesAndPathKind()
+        testCharacterizationEdgeCases()
         testRunProcessDoesNotLeakFileDescriptors()
 
         if failures > 0 {
