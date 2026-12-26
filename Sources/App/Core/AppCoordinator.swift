@@ -43,13 +43,16 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         if !enabled && module.hasActiveWork {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
+            let verifyingOnly = module.isVerifyingWork
             let warning = module.activeWorkQuitWarning
-                ?? "Disabling \(module.menuTitle) will cancel its active work. Continue?"
+                ?? (verifyingOnly
+                    ? "Disabling \(module.menuTitle) will stop SHA-256 verification. Continue?"
+                    : "Disabling \(module.menuTitle) will cancel its active work. Continue?")
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = "Disable \(module.menuTitle)?"
             alert.informativeText = warning.replacingOccurrences(of: "Quitting now", with: "Disabling \(module.menuTitle)")
-            alert.addButton(withTitle: "Cancel work and disable")
+            alert.addButton(withTitle: verifyingOnly ? "Stop verification and disable" : "Cancel work and disable")
             alert.addButton(withTitle: "Keep enabled")
             alert.window.appearance = NSAppearance(named: .darkAqua)
             if alert.runModal() != .alertFirstButtonReturn {
@@ -258,13 +261,21 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         if !isShuttingDown && !busyModules.isEmpty {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
-            let warning = busyModules.compactMap { $0.activeWorkQuitWarning }.first
-                ?? "Quitting now will cancel active work. Continue?"
+            let allVerifying = busyModules.allSatisfy { $0.isVerifyingWork }
+            let warningLines = busyModules.compactMap { mod -> String? in
+                guard let text = mod.activeWorkQuitWarning else { return nil }
+                return busyModules.count > 1 ? "\(mod.menuTitle): \(text)" : text
+            }
+            let warning = warningLines.isEmpty
+                ? (allVerifying
+                    ? "Quitting now will stop SHA-256 verification. Continue?"
+                    : "Quitting now will cancel active work. Continue?")
+                : warningLines.joined(separator: "\n\n")
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "Operation in progress"
+            alert.messageText = allVerifying ? "Verification in progress" : "Operation in progress"
             alert.informativeText = warning
-            alert.addButton(withTitle: "Cancel work and quit")
+            alert.addButton(withTitle: allVerifying ? "Stop verification and quit" : "Cancel work and quit")
             alert.addButton(withTitle: "Keep running")
             alert.window.appearance = NSAppearance(named: .darkAqua)
             if alert.runModal() == .alertFirstButtonReturn {

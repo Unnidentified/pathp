@@ -64,6 +64,10 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         isRunning
     }
 
+    var isVerifyingWork: Bool {
+        isRunning && isVerifying
+    }
+
     var activeWorkQuitWarning: String? {
         if isVerifying {
             return "Quitting now will stop SHA-256 verification and stop pathp. Copied files stay on the destination, just not verified. Source files on the phone remain untouched."
