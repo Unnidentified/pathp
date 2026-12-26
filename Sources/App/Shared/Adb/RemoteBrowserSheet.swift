@@ -450,8 +450,11 @@ final class RemoteBrowserSheet: NSObject, NSOutlineViewDataSource, NSOutlineView
                     self.refreshButton.isEnabled = true
                     if allowFallbackToParent && normalized != "/" && devErr == nil {
                         let parent = (normalized as NSString).deletingLastPathComponent
-                        self.loadRootDirectory(parent.isEmpty ? "/storage/emulated/0" : parent, allowFallbackToParent: false)
-                        return
+                        let next = parent.isEmpty ? "/storage/emulated/0" : parent
+                        if next != normalized {
+                            self.loadRootDirectory(next, allowFallbackToParent: true)
+                            return
+                        }
                     }
                     if let devErr = devErr {
                         self.deviceUnavailable = true
