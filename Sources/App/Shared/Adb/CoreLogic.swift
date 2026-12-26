@@ -395,11 +395,12 @@ enum CoreLogic {
     }
 
     static func computeOverwritePaths(localRelPaths: [String], remoteExistingPaths: [String]) -> [String] {
-        let remoteSet = Set(remoteExistingPaths.map { normalizeRelativePath($0) })
+        // Android shared storage (sdcardfs/fuse) is case-insensitive, so fold case after NFC normalization.
+        let remoteSet = Set(remoteExistingPaths.map { normalizeRelativePath($0).lowercased() })
         var hits: Set<String> = []
         for raw in localRelPaths {
             let norm = normalizeRelativePath(raw)
-            if remoteSet.contains(norm) {
+            if remoteSet.contains(norm.lowercased()) {
                 hits.insert(norm)
             }
         }

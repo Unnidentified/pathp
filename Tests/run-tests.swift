@@ -419,6 +419,12 @@ func testValidatePushPathsAndDf() {
     )
     expect(overwrites == ["caf\u{00E9}.txt", "sub/a.bin"], "overwrite NFC diff mismatch: \(overwrites)")
 
+    let caseOverwrites = CoreLogic.computeOverwritePaths(
+        localRelPaths: ["Album/Cover.JPG", "CAF\u{00C9}.txt", "unique.flac"],
+        remoteExistingPaths: ["./album/cover.jpg", "cafe\u{0301}.txt"]
+    )
+    expect(caseOverwrites == ["Album/Cover.JPG", "CAF\u{00C9}.txt"], "case-insensitive overwrite mismatch: \(caseOverwrites)")
+
     let report = CoreLogic.formatPushCancelReport(written: ["a.txt"], partial: "b.bin", notStarted: ["c.txt", "d.txt"])
     expect(report.contains("Written: 1, partial: 1, not started: 2"), "cancel report counts mismatch: \(report)")
     expect(report.contains("b.bin") && report.contains("Nothing was deleted"), "cancel report detail mismatch: \(report)")
