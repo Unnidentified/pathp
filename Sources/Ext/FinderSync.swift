@@ -263,10 +263,13 @@ class FinderSync: FIFinderSync {
         copyToClipboard(paths)
     }
 
+    private static let shellSafeCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+:@,"
+    )
+
     private func quoteIfNeeded(_ path: String) -> String {
-        if path.contains(" ") || path.contains("\"") || path.contains("'") {
-            let escaped = path.replacingOccurrences(of: "\"", with: "\\\"")
-            return "\"\(escaped)\""
+        if path.isEmpty || path.unicodeScalars.contains(where: { !Self.shellSafeCharacters.contains($0) }) {
+            return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }
         return path
     }
