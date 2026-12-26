@@ -20,17 +20,9 @@ brew tap Unnidentified/pathp https://github.com/Unnidentified/pathp.git
 brew install --cask Unnidentified/pathp/pathp
 ```
 
-If you previously tapped `Unnidentified/tap`, migrate with:
-
-```bash
-brew untap Unnidentified/tap
-brew tap Unnidentified/pathp https://github.com/Unnidentified/pathp.git
-brew install --cask Unnidentified/pathp/pathp
-```
-
 If you use `adbpull` or `adbpush` and do not have `adb` installed yet:
 
 ```bash
 brew install --cask android-platform-tools
 ```
-Released under the [MIT License](LICENSE).
+> Released under the [MIT License](LICENSE).
