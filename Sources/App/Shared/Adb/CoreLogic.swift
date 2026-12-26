@@ -664,7 +664,7 @@ enum CoreLogic {
     }
 
     static func formatEta(seconds: Double) -> String {
-        if !seconds.isFinite || seconds <= 0 {
+        if !seconds.isFinite || seconds <= 0 || seconds >= Double(Int.max / 2) {
             return ""
         }
         let totalSecs = Int(seconds.rounded())
