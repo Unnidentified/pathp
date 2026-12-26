@@ -557,6 +557,37 @@ func testRemotePathKindSurfacesErrors() {
     }
 }
 
+func testProcessTrackerCancelRace() {
+    let tracker = ProcessTracker()
+    tracker.cancelAll()
+    expect(tracker.isCancelled, "tracker should report cancelled")
+    expect(!tracker.register(Process()), "register should reject after cancelAll")
+    tracker.reset()
+    expect(!tracker.isCancelled, "reset should clear cancelled flag")
+
+    // Fire cancelAll() across staggered micro-delays right as sleep launches.
+    let start = Date()
+    for i in 0..<12 {
+        let tr = ProcessTracker()
+        let delayUs = useconds_t((i % 4) * 500)
+        DispatchQueue.global(qos: .userInteractive).async {
+            if delayUs > 0 { usleep(delayUs) }
+            tr.cancelAll()
+        }
+        var gotCancelled = false
+        do {
+            _ = try AdbClient.runProcess(executable: "/bin/sleep", arguments: ["3"], tracker: tr)
+        } catch AdbError.cancelled {
+            gotCancelled = true
+        } catch {
+            expect(false, "unexpected error in cancel race test: \(error)")
+        }
+        expect(gotCancelled, "iteration \(i) should throw cancelled")
+    }
+    let elapsed = Date().timeIntervalSince(start)
+    expect(elapsed < 2.0, "cancel race test waited too long (\(elapsed)s), indicating missed terminate")
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -572,6 +603,7 @@ enum TestRunner {
         testCharacterizationEdgeCases()
         testRunProcessDoesNotLeakFileDescriptors()
         testRemotePathKindSurfacesErrors()
+        testProcessTrackerCancelRace()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)

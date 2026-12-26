@@ -190,10 +190,26 @@ final class TransferEngine {
         ))
 
         // Background progress poller checks bytes written on expected destination paths.
+        let pollLock = NSLock()
+        var pollStopped = false
         let pollTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+
+        func stopPolling() {
+            pollLock.lock()
+            let shouldCancel = !pollStopped
+            pollStopped = true
+            pollLock.unlock()
+            if shouldCancel {
+                pollTimer.cancel()
+            }
+        }
+
         pollTimer.schedule(deadline: .now() + 0.25, repeating: 0.4)
         pollTimer.setEventHandler {
-            if tracker.isCancelled { return }
+            pollLock.lock()
+            let stopped = pollStopped
+            pollLock.unlock()
+            if stopped || tracker.isCancelled { return }
             let snap = measureExpectedProgress(destRoot: cleanDest, expectedRelPaths: expectedPaths)
             let elapsed = max(Date().timeIntervalSince(startTime), 0.1)
             let speed = Double(snap.bytes) / elapsed
@@ -206,14 +222,18 @@ final class TransferEngine {
                 totalBytes: totalBytes,
                 speedBytesPerSec: speed
             )
-            onProgress(TransferProgress(phase: "Pulling", fraction: frac, detail: detail))
+            pollLock.lock()
+            if !pollStopped && !tracker.isCancelled {
+                onProgress(TransferProgress(phase: "Pulling", fraction: frac, detail: detail))
+            }
+            pollLock.unlock()
         }
         pollTimer.resume()
 
         do {
             for task in preflight.plan.tasks {
                 if tracker.isCancelled {
-                    pollTimer.cancel()
+                    stopPolling()
                     throw AdbError.cancelled
                 }
                 let remoteItem = preflight.isSingleFile ? cleanOrigin : "\(cleanOrigin)/\(task.remoteRelPath)"
@@ -244,14 +264,14 @@ final class TransferEngine {
                     throw AdbError.commandFailed("Pull failed on \(task.remoteRelPath): \(error.localizedDescription)")
                 }
                 if res.exitCode != 0 {
-                    pollTimer.cancel()
+                    stopPolling()
                     let errMsg = res.stderr.isEmpty ? res.stdout : res.stderr
                     throw AdbError.commandFailed("adb pull failed on \(task.remoteRelPath): \(errMsg.trimmingCharacters(in: .whitespacesAndNewlines))")
                 }
             }
-            pollTimer.cancel()
+            stopPolling()
         } catch {
-            pollTimer.cancel()
+            stopPolling()
             throw error
         }
 
