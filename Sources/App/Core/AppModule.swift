@@ -5,6 +5,7 @@ protocol AppModule: AnyObject {
     var menuTitle: String { get }
     var isWindowVisible: Bool { get }
     var hasActiveWork: Bool { get }
+    var isVerifyingWork: Bool { get }
     var activeWorkQuitWarning: String? { get }
     var onWindowStateChanged: (() -> Void)? { get set }
 
@@ -18,6 +19,7 @@ protocol AppModule: AnyObject {
 
 extension AppModule {
     var hasActiveWork: Bool { false }
+    var isVerifyingWork: Bool { false }
     var activeWorkQuitWarning: String? { nil }
     func enableModule() {}
     func disableModule() {}

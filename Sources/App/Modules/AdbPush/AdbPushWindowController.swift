@@ -60,6 +60,10 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         isRunning
     }
 
+    var isVerifyingWork: Bool {
+        isRunning && isVerifying
+    }
+
     var activeWorkQuitWarning: String? {
         if isVerifying {
             return "Quitting now will stop SHA-256 verification. All pushed files are already on the device, just not verified."
