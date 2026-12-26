@@ -306,6 +306,16 @@ func testCharacterizationEdgeCases() {
     expect(combo.count == 2, "expected 2 deduplicated NTFS issues, got \(combo.count)")
     expect(combo.first { $0.relPath == "dir./bad:name " }?.reasons.count == 3, "combo reasons mismatch")
 
+    // NTFS reserved device names and control characters
+    let reserved = ["CON", "prn", "Aux", "nul.txt", "COM1.log", "lpt9.tar.gz", "con .txt", "dir/NUL/file.txt"]
+    let reservedIssues = CoreLogic.scanNtfsIssues(relPaths: reserved)
+    expect(reservedIssues.count == reserved.count, "expected all \(reserved.count) reserved names flagged, got \(reservedIssues.count): \(reservedIssues)")
+    expect(reservedIssues.allSatisfy { $0.reasons.contains("reserved NTFS name") }, "missing reserved NTFS name reason: \(reservedIssues)")
+    let nonReserved = CoreLogic.scanNtfsIssues(relPaths: ["console.log", "icon.png", "com10.txt", "lpt0.txt"])
+    expect(nonReserved.isEmpty, "non-reserved names should not be flagged: \(nonReserved)")
+    let ctrlIssues = CoreLogic.scanNtfsIssues(relPaths: ["tab\there.txt", "bell\u{0007}.txt"])
+    expect(ctrlIssues.count == 2 && ctrlIssues.allSatisfy { $0.reasons.contains("control character") }, "control chars should be flagged: \(ctrlIssues)")
+
     // Pull planning edges
     let emptyPlan = CoreLogic.planPullTasks(files: [], directories: ["empty1", "empty2/nested"], skipNomedia: true)
     expect(emptyPlan.tasks.count == 2 && emptyPlan.dirsToCreate.isEmpty, "empty dirs should stay whole tasks")
