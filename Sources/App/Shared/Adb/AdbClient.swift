@@ -301,12 +301,12 @@ final class AdbClient {
         tracker: ProcessTracker
     ) throws {
         guard !directories.isEmpty else { return }
-        // Batch mkdir -p in chunks to stay well under shell argument limits.
-        let chunkSize = 40
-        var start = 0
-        while start < directories.count {
-            let end = min(start + chunkSize, directories.count)
-            let quoted = directories[start..<end].map { CoreLogic.shellQuote($0) }.joined(separator: " ")
+        // Batch mkdir -p by both count and UTF-8 byte budget to stay under adbd/shell limits.
+        let chunks = CoreLogic.chunkShellItems(directories, maxItems: 40, maxBytes: 16_000) {
+            CoreLogic.shellQuote($0).utf8.count
+        }
+        for chunk in chunks {
+            let quoted = chunk.map { CoreLogic.shellQuote($0) }.joined(separator: " ")
             let res = try runProcess(
                 executable: adbPath,
                 arguments: ["-s", serial, "shell", "mkdir -p \(quoted)"],
@@ -316,7 +316,6 @@ final class AdbClient {
                 let err = res.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                 throw AdbError.commandFailed("Failed to create folder on device: \(err.isEmpty ? res.stdout : err)")
             }
-            start = end
         }
     }
 }
