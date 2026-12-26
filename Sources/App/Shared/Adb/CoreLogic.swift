@@ -122,6 +122,11 @@ struct VerificationReport: Equatable {
 
 enum CoreLogic {
     static let ntfsIllegalCharacters = CharacterSet(charactersIn: "<>:\"\\|?*")
+    static let ntfsReservedDeviceNames: Set<String> = [
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    ]
 
     static func shellQuote(_ value: String) -> String {
         return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
@@ -298,12 +303,21 @@ enum CoreLogic {
             var reasons: [String] = []
             let components = rel.split(separator: "/").map(String.init)
             var hasIllegal = false
+            var hasControl = false
+            var hasReserved = false
             var hasTrailingDot = false
             var hasTrailingSpace = false
 
             for comp in components {
                 if comp.rangeOfCharacter(from: ntfsIllegalCharacters) != nil {
                     hasIllegal = true
+                }
+                if comp.unicodeScalars.contains(where: { $0.value <= 0x1F }) {
+                    hasControl = true
+                }
+                let stem = comp.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? comp
+                if ntfsReservedDeviceNames.contains(stem.trimmingCharacters(in: CharacterSet(charactersIn: " ")).uppercased()) {
+                    hasReserved = true
                 }
                 if comp.hasSuffix(".") && comp != "." && comp != ".." {
                     hasTrailingDot = true
@@ -314,6 +328,8 @@ enum CoreLogic {
             }
 
             if hasIllegal { reasons.append("illegal NTFS character") }
+            if hasControl { reasons.append("control character") }
+            if hasReserved { reasons.append("reserved NTFS name") }
             if hasTrailingDot { reasons.append("trailing dot") }
             if hasTrailingSpace { reasons.append("trailing space") }
 
