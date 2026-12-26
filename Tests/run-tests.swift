@@ -514,6 +514,38 @@ func testRunProcessDoesNotLeakFileDescriptors() {
     }
 }
 
+func testRemotePathKindSurfacesErrors() {
+    let fm = FileManager.default
+    let tmpDir = NSTemporaryDirectory() + "pathp-rpk-\(UUID().uuidString)"
+    try? fm.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(atPath: tmpDir) }
+
+    func makeScript(_ name: String, body: String) -> String {
+        let path = "\(tmpDir)/\(name)"
+        try! ("#!/bin/sh\n" + body + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+        chmod(path, 0o755)
+        return path
+    }
+
+    let offlineAdb = makeScript("offline-adb", body: "echo 'adb: device offline' >&2; exit 1")
+    do {
+        _ = try AdbClient.remotePathKind(adbPath: offlineAdb, serial: "FAKE", remotePath: "/storage/emulated/0/src")
+        expect(false, "remotePathKind should throw when adb exits non-zero")
+    } catch let AdbError.commandFailed(msg) {
+        expect(msg.contains("device offline"), "expected offline stderr in error, got: \(msg)")
+    } catch {
+        expect(false, "unexpected error type: \(error)")
+    }
+
+    let missingAdb = makeScript("missing-adb", body: "echo NONE; exit 0")
+    do {
+        let kind = try AdbClient.remotePathKind(adbPath: missingAdb, serial: "FAKE", remotePath: "/storage/emulated/0/nope")
+        expect(kind == .missing, "NONE with exit 0 should return .missing, got \(kind)")
+    } catch {
+        expect(false, "NONE with exit 0 should not throw: \(error)")
+    }
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -528,6 +560,7 @@ enum TestRunner {
         testParseRemoteEntriesAndPathKind()
         testCharacterizationEdgeCases()
         testRunProcessDoesNotLeakFileDescriptors()
+        testRemotePathKindSurfacesErrors()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)
