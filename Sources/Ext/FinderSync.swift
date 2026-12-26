@@ -11,6 +11,7 @@ class FinderSync: FIFinderSync {
     // Caps so Copy Contents can't blow up the clipboard.
     private let maxContentFiles = 200
     private let maxContentBytes = 1_000_000
+    private let maxSingleFileReadBytes = 256_000
 
     private var prefs: (enabled: Bool, copyPath: Bool, copyTree: Bool, copyContents: Bool, copyFilename: Bool, filenameKeepExtension: Bool) {
         let fm = FileManager.default
@@ -406,10 +407,39 @@ class FinderSync: FIFinderSync {
     }
 
     private func readText(at url: URL) -> String? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        if let s = String(data: data, encoding: .utf8) { return s }
-        if let s = String(data: data, encoding: .utf16) { return s }
-        return String(data: data, encoding: .macOSRoman)
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? fh.close() }
+        let raw: Data
+        do {
+            raw = try fh.read(upToCount: maxSingleFileReadBytes + 1) ?? Data()
+        } catch {
+            return nil
+        }
+        let truncatedByBytes = raw.count > maxSingleFileReadBytes
+        let data = truncatedByBytes ? raw.prefix(maxSingleFileReadBytes) : raw
+        let text: String?
+        if let s = String(data: data, encoding: .utf8) {
+            text = s
+        } else if truncatedByBytes, let s = String(data: trimTrailingIncompleteUTF8(data), encoding: .utf8) {
+            text = s
+        } else if let s = String(data: truncatedByBytes ? data.prefix(data.count & ~1) : data, encoding: .utf16) {
+            text = s
+        } else {
+            text = String(data: data, encoding: .macOSRoman)
+        }
+        guard let body = text else { return nil }
+        return truncatedByBytes ? body + "\n… (file truncated)" : body
+    }
+
+    private func trimTrailingIncompleteUTF8(_ data: Data) -> Data {
+        var slice = data
+        while let last = slice.last, (last & 0xC0) == 0x80 {
+            slice = slice.dropLast()
+        }
+        if let last = slice.last, (last & 0xC0) == 0xC0 {
+            slice = slice.dropLast()
+        }
+        return slice
     }
 
     private func contentsTree(for files: [URL]) -> String {
