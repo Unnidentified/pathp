@@ -268,9 +268,13 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule {
 
     private func isSystemDarkMode() -> Bool {
         if let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain) {
-            if let iconTheme = global["AppleIconAppearanceTheme"] as? String,
-               iconTheme.localizedCaseInsensitiveContains("Dark") {
-                return true
+            if let iconTheme = global["AppleIconAppearanceTheme"] as? String {
+                if iconTheme.localizedCaseInsensitiveContains("Dark") {
+                    return true
+                }
+                if iconTheme.localizedCaseInsensitiveContains("Light") {
+                    return false
+                }
             }
             if let style = global["AppleInterfaceStyle"] as? String {
                 return style.caseInsensitiveCompare("Dark") == .orderedSame
