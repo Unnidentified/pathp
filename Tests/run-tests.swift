@@ -353,6 +353,8 @@ func testCharacterizationEdgeCases() {
     expect(CoreLogic.formatBytes(1024 * 1024 * 1024) == "1.00 GB", "1 GB")
     expect(CoreLogic.formatSpeed(0) == "0 MB/s", "zero speed")
     expect(CoreLogic.formatSpeed(-5) == "0 MB/s", "negative speed")
+    expect(CoreLogic.formatSpeed(500) == "500 B/s", "sub-KB speed should show B/s")
+    expect(CoreLogic.formatSpeed(1024) == "1 KB/s", "1 KB/s boundary")
     expect(CoreLogic.formatEta(seconds: 0) == "", "eta 0")
     expect(CoreLogic.formatEta(seconds: -10) == "", "eta negative")
     expect(CoreLogic.formatEta(seconds: .nan) == "", "eta NaN")
