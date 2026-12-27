@@ -28,10 +28,19 @@ jobs:
           ./build/run-tests
       - name: Build local bundle
         run: ./build.sh
-      - name: Build split bundles
-        run: ./build-split.sh
+      - name: Build split intel bundle
+        run: ./build-split.sh x86_64
       - name: Verify signatures
         run: |
           codesign -v --deep --strict pathp.app
-          codesign -v --deep --strict pathp-arm.app
           codesign -v --deep --strict pathp-intel.app
+
+  arm64:
+    # byper's Liquid Glass popover requires the macOS 26+ SDK on macos-latest.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build split arm64 bundle
+        run: ./build-split.sh arm64
+      - name: Verify signature
+        run: codesign -v --deep --strict pathp-arm.app

@@ -133,6 +133,21 @@ build_one() {
   du -sh "${OUT}"
 }
 
-build_one arm64 11.0 pathp-arm.app
-build_one x86_64 11.0 pathp-intel.app
+TARGET_FILTER="${1:-all}"
+case "$TARGET_FILTER" in
+  all)
+    build_one arm64 11.0 pathp-arm.app
+    build_one x86_64 11.0 pathp-intel.app
+    ;;
+  arm64)
+    build_one arm64 11.0 pathp-arm.app
+    ;;
+  x86_64)
+    build_one x86_64 11.0 pathp-intel.app
+    ;;
+  *)
+    echo "Usage: $0 [all|arm64|x86_64]" >&2
+    exit 2
+    ;;
+esac
 echo "DONE"
