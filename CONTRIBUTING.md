@@ -11,15 +11,16 @@ Thank you for helping improve pathp. Please read [docs/handoff.md](docs/handoff.
 ## Building and Checking Locally
 
 ```bash
-bash -n build.sh build-split.sh release.sh scripts/render-cask.sh
+bash -n build.sh build-split.sh release.sh scripts/render-cask.sh scripts/sync-byper.sh
 python3 scripts/check-style.py
 SDK=$(xcrun --show-sdk-path)
 mkdir -p build
 swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Tests/run-tests.swift && ./build/run-tests
 ./build-split.sh
+codesign -v --deep --strict pathp-arm.app pathp-intel.app
 ```
 
-`./build-split.sh` produces `pathp-arm.app` and `pathp-intel.app`, both ad-hoc signed with `macOS 11.0` minimum deployment target.
+`./build-split.sh` produces `pathp-arm.app` and `pathp-intel.app`, both ad-hoc signed with `macOS 11.0` minimum deployment target. If GitHub's `macos-latest` runner for `CI/arm64` queues or times out, run these checks locally and post the results in the PR instead of waiting on the runner.
 
 ## Pull Requests and Commit Style
 
