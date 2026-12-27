@@ -715,6 +715,9 @@ enum CoreLogic {
         let mb = bytesPerSecond / (1024.0 * 1024.0)
         if mb < 1.0 {
             let kb = bytesPerSecond / 1024.0
+            if kb < 1.0 {
+                return String(format: "%.0f B/s", bytesPerSecond)
+            }
             return String(format: "%.0f KB/s", kb)
         }
         return String(format: "%.1f MB/s", mb)
