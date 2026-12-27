@@ -254,6 +254,12 @@ func testCharacterizationEdgeCases() {
     // Remote entry tab preservation and path kind edges
     let tabEntry = CoreLogic.parseRemoteEntries("regular file\t10\t./a\tb.txt\n", includeHidden: false)
     expect(tabEntry.count == 1 && tabEntry[0].name == "a\tb.txt", "tab inside filename should stay intact")
+    let negAndNfc = CoreLogic.parseRemoteEntries(
+        "regular file\t-5\t./neg.txt\nregular file\t12\t./caf\u{00E9}.txt\nregular file\t12\t./cafe\u{0301}.txt\n",
+        includeHidden: false
+    )
+    expect(negAndNfc.count == 2, "NFC/NFD duplicate remote entries should dedup, got \(negAndNfc)")
+    expect(negAndNfc.first { $0.name == "neg.txt" }?.sizeBytes == 0, "negative size should clamp to 0, got \(negAndNfc)")
     expect(CoreLogic.parseRemotePathKind("DIR\r\n") == .directory, "DIR CRLF failed")
     expect(CoreLogic.parseRemotePathKind("FILE 0\n") == .file(sizeBytes: 0), "FILE 0 failed")
     expect(CoreLogic.parseRemotePathKind("FILE 9999999999999\n") == .file(sizeBytes: 9999999999999), "FILE >4GB failed")
