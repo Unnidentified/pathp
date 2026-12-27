@@ -24,6 +24,14 @@ From 2.2 onwards, each entry is written in the release description template from
 
 </br>
 
+| `Config` window (`arm64`) | `Config` window (`x86_64`) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config.png" width="360" alt="Config window on arm64 with adbpull, adbpush, pathcop, and byper enabled" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config-intel.png" width="360" alt="Config window on x86_64 with byper disabled as Apple Silicon only" /> |
+
+| Hosted `byper` popover |
+| :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/byper/main/docs/ui/popover-cutout.png" width="320" alt="Background-free cutout of the byper Liquid Glass popover" /> |
+
 | Offline status before | Offline status after |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/800f487b27ee102e1f705ac5536995bbb040c9d5/pr-78/before.png" width="400" alt="Offline status truncated mid-sentence" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/800f487b27ee102e1f705ac5536995bbb040c9d5/pr-78/after.png" width="400" alt="Shortened offline status fits on one line" /> |
@@ -31,14 +39,6 @@ From 2.2 onwards, each entry is written in the release description template from
 | Browser fallback before | Browser fallback after |
 | :---: | :---: |
 | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/a99d7a26fb2ba3377f6274b3a7cd031117153845/pr-79/before.png" width="400" alt="Browser stopped after one missing parent folder" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/c75d4626b36b4e7d83004ecf4bc914f0be3c8c8e/pr-106/after.png" width="400" alt="Browser walked up to /storage/emulated/0 and says arrow" /> |
-
-| Dual menu bar (`pathp` + `byper`) | Hosted `byper` popover |
-| :---: | :---: |
-| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/menubar-dual.png" width="240" alt="pathp icon and byper battery pill side by side in the menu bar" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/byper-popover.png" width="240" alt="Hosted byper Liquid Glass popover with FiraCode fonts and thermal sparkline" /> |
-
-| `Config` window (`arm64`) | `Config` window (`x86_64`) |
-| :---: | :---: |
-| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config.png" width="360" alt="Config window on arm64 with adbpull, adbpush, pathcop, and byper enabled" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config-intel.png" width="360" alt="Config window on x86_64 with byper disabled as Apple Silicon only" /> |
 
 #### repo:
 * chore: prepare 2.4 release and notes by @Unnidentified in [#121](https://github.com/Unnidentified/pathp/pull/121)
