@@ -9,15 +9,16 @@ pathp ("path, paste": copy from a place, place in another) is a small native mac
 - **adbpull** (`Sources/App/Modules/AdbPull/`) pulls files and folders from a connected Android device over `adb`. It has a Finder-style browser, checks free space and NTFS-unfriendly filenames before copying, and can verify the copy with SHA-256.
 - **adbpush** (`Sources/App/Modules/AdbPush/`) pushes local files and folders to a connected Android device over `adb`. It checks device free space, warns before overwriting existing files, never deletes anything on the phone, reports exact state on cancel, and can verify the copy with SHA-256.
 - **pathcop** adds Copy Path, Copy Tree, Copy Contents and Copy Filename to Finder's right-click menu. It is a sandboxed Finder Sync extension (`Sources/App/Modules/Pathcop/` for the settings window, `Sources/Ext/` for the extension itself).
-- **Config** (`Sources/App/Modules/Config/`) is the small settings window: Modules selector (`adbpull`, `adbpush`, `pathcop`), App icon (Auto, Dark or Light) and Start on login. It also keeps the Dock icon looking right in dark mode.
+- **Config** (`Sources/App/Modules/Config/`) is the small settings window: Modules selector (`adbpull`, `adbpush`, `pathcop`, `byper`), App icon (Auto, Dark or Light) and Start on login. It also keeps the Dock icon looking right in dark mode.
+- **byper** (`Sources/App/Modules/Byper/`, Apple Silicon only) hosts the vendored `Unnidentified/byper` `3.3.0` module (`Vendor/byper/`) with its own separate battery pill and popover. Intel builds compile a disabled `Apple Silicon only` placeholder stub.
 
-The menu bar menu is `adbpull`, `adbpush`, `pathcop`, a separator, `Config`, then `Quit all`. Each tool has its own window, and closing one window does not stop the other tools. Shared `adb` helpers (device detection, remote browser, hashing, pure logic) live in `Sources/App/Shared/Adb/`.
+The menu bar menu is `adbpull`, `adbpush`, `pathcop`, a separator, `Config`, then `Quit all` (`byper` stays out of the dropdown and uses its own battery pill). Each tool has its own window, and closing one window does not stop the other tools. Shared `adb` helpers (device detection, remote browser, hashing, pure logic) live in `Sources/App/Shared/Adb/`.
 
 The app is built directly with `swiftc` and `clang`. There is no Xcode project and there are no third-party dependencies. The bundle identifiers are `com.gefaass.pathp` for the app and `com.gefaass.pathp.ext` for the Finder extension.
 
 ## Where things stand
 
-- Current release is 2.3 (`CFBundleVersion` 8). It runs on macOS 11.0 or newer, on both Apple Silicon (`arm64`) and Intel (`x86_64`).
+- Current release is 2.4 (`CFBundleVersion` 9). It runs on macOS 11.0 or newer, on both Apple Silicon (`arm64`) and Intel (`x86_64`).
 - The app used to be called pathcop and only did the Finder menu. It was renamed to pathp when adbpull was merged in. Old preferences are migrated automatically, from `pathcop/prefs.json` and from the legacy `com.gefaass.pathcop` defaults.
 - The app icon comes in a dark version (`04 Slate Minimal`, the default) and a light version (`08 03 slate screen`). Both are bundled in `Resources/`, and the icon follows the macOS appearance unless the user picks Dark or Light in Config. See [icons.md](icons.md) for the design story.
 - Installs come from the Homebrew casks embedded in this repository (`Casks/pathp.rb` and `Casks/adbpull.rb`, tapped with `brew tap Unnidentified/pathp https://github.com/Unnidentified/pathp.git`) or from the DMGs on the Releases page. The old separate `Unnidentified/homebrew-tap` repository is retired and deleted. See [install.md](install.md) for the migration commands.
@@ -47,7 +48,7 @@ These are the ones that protect users or keep the app working. Please do not rel
 **How changes land**
 
 - Follow [CONTRIBUTING.md](../CONTRIBUTING.md): conventional commits with naturally varying title lengths, some short and some longer, as long as the ` (#N)` stays visible in GitHub lists, squash merge, no em dashes, en dashes or emoji anywhere.
-- For every release, bump `CFBundleShortVersionString`, `CFBundleVersion`, `release.sh` and `Casks/pathp.rb` together, and write the changelog entry in the release description template. See [releasing.md](releasing.md).
+- For every release, bump `CFBundleShortVersionString`, `CFBundleVersion`, `release.sh` and `Casks/pathp.rb` together, and write the changelog entry in the release description template (balanced 2- or 3-column visual rows with no solo image row, and verbatim carry-over when graduating from an `rc`). See [releasing.md](releasing.md).
 - Keep the numbering and naming conventions: versions are plain dotted numbers with no `v` prefix in tags, titles, headings and filenames, `CFBundleVersion` is an integer that only goes up, and release asset filenames are lowercase, `sha256sums.txt` included, never `SHA256SUMS.txt`.
 
 ## Releasing, in short
