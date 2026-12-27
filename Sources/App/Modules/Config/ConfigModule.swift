@@ -27,7 +27,7 @@ enum AppIconMode: String, CaseIterable {
 
 // Isolated Config module: manages adaptive dark/light app icon switching,
 // app-wide login item registration, and the standalone Config window.
-final class ConfigModule: NSObject, NSWindowDelegate, AppModule {
+final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHostAware {
     let moduleId = "config"
     let menuTitle = "Config"
     var onWindowStateChanged: (() -> Void)?
@@ -37,6 +37,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule {
     private var iconModeControl: NSSegmentedControl?
     private var loginCheckbox: NSButton?
     private var moduleCheckboxes: [String: NSButton] = [:]
+    private var moduleNoteLabels: [String: NSTextField] = [:]
     private var appearanceObservation: NSKeyValueObservation?
     private var cachedDarkIcon: NSImage?
     private var cachedLightIcon: NSImage?
@@ -69,10 +70,28 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule {
         buildWindow()
     }
 
+    func refreshModuleStates() {
+        syncModuleCheckboxes()
+    }
+
     private func syncModuleCheckboxes() {
         guard let descriptors = toggleHost?.primaryModuleDescriptors() else { return }
         for desc in descriptors {
-            moduleCheckboxes[desc.id]?.state = desc.isEnabled ? .on : .off
+            if let cb = moduleCheckboxes[desc.id] {
+                cb.isEnabled = desc.isSupported
+                cb.state = (desc.isSupported && desc.isEnabled) ? .on : .off
+            }
+            if let noteLabel = moduleNoteLabels[desc.id] {
+                let note = desc.statusNote ?? ""
+                noteLabel.stringValue = note
+                noteLabel.isHidden = note.isEmpty
+                noteLabel.toolTip = note.isEmpty ? nil : note
+                if let cb = moduleCheckboxes[desc.id] {
+                    var frame = cb.frame
+                    frame.size.width = note.isEmpty ? 280 : 108
+                    cb.frame = frame
+                }
+            }
         }
     }
 
@@ -108,13 +127,27 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule {
             y -= 24
 
             moduleCheckboxes.removeAll()
+            moduleNoteLabels.removeAll()
             for desc in descriptors {
+                let note = desc.statusNote ?? ""
                 let cb = NSButton(checkboxWithTitle: desc.title, target: self, action: #selector(toggledModule(_:)))
-                cb.frame = NSRect(x: 20, y: y, width: 280, height: 20)
-                cb.state = desc.isEnabled ? .on : .off
+                cb.frame = NSRect(x: 20, y: y, width: note.isEmpty ? 280 : 108, height: 20)
+                cb.isEnabled = desc.isSupported
+                cb.state = (desc.isSupported && desc.isEnabled) ? .on : .off
                 cb.identifier = NSUserInterfaceItemIdentifier(desc.id)
                 cv.addSubview(cb)
                 moduleCheckboxes[desc.id] = cb
+
+                let noteLabel = NSTextField(labelWithString: note)
+                noteLabel.font = .systemFont(ofSize: 11)
+                noteLabel.textColor = .secondaryLabelColor
+                noteLabel.alignment = .right
+                noteLabel.lineBreakMode = .byTruncatingTail
+                noteLabel.frame = NSRect(x: 132, y: y + 1, width: 168, height: 17)
+                noteLabel.isHidden = note.isEmpty
+                noteLabel.toolTip = note.isEmpty ? nil : note
+                cv.addSubview(noteLabel)
+                moduleNoteLabels[desc.id] = noteLabel
                 y -= 22
             }
 

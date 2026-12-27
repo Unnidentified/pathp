@@ -7,6 +7,10 @@ protocol AppModule: AnyObject {
     var hasActiveWork: Bool { get }
     var isVerifyingWork: Bool { get }
     var activeWorkQuitWarning: String? { get }
+    var hasOwnStatusItem: Bool { get }
+    var showInCoordinatorMenu: Bool { get }
+    var isSupportedOnCurrentHost: Bool { get }
+    var statusNote: String? { get }
     var onWindowStateChanged: (() -> Void)? { get set }
 
     func start()
@@ -21,6 +25,10 @@ extension AppModule {
     var hasActiveWork: Bool { false }
     var isVerifyingWork: Bool { false }
     var activeWorkQuitWarning: String? { nil }
+    var hasOwnStatusItem: Bool { false }
+    var showInCoordinatorMenu: Bool { true }
+    var isSupportedOnCurrentHost: Bool { true }
+    var statusNote: String? { nil }
     func enableModule() {}
     func disableModule() {}
     func cancelActiveWork() {}
@@ -31,11 +39,25 @@ struct ModuleDescriptor {
     let id: String
     let title: String
     let isEnabled: Bool
+    let isSupported: Bool
+    let statusNote: String?
+
+    init(id: String, title: String, isEnabled: Bool, isSupported: Bool = true, statusNote: String? = nil) {
+        self.id = id
+        self.title = title
+        self.isEnabled = isEnabled
+        self.isSupported = isSupported
+        self.statusNote = statusNote
+    }
 }
 
 protocol ModuleToggleHost: AnyObject {
     func primaryModuleDescriptors() -> [ModuleDescriptor]
     func setPrimaryModule(_ id: String, enabled: Bool) -> Bool
+}
+
+protocol ModuleToggleHostAware: AnyObject {
+    var toggleHost: ModuleToggleHost? { get set }
 }
 
 enum AppActivationHelper {
