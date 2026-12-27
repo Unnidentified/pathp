@@ -219,71 +219,79 @@ final class PushEngine {
             ))
         }
 
+        var cancelOutcome: PushOutcome?
         for (idx, file) in preflight.filesToPush.enumerated() {
-            if tracker.isCancelled {
-                let unstarted = preflight.filesToPush[idx...].map { $0.relPath }
-                return .cancelled(CoreLogic.formatPushCancelReport(written: writtenFiles, partial: partialFile, notStarted: unstarted))
-            }
+            try autoreleasepool {
+                if tracker.isCancelled {
+                    let unstarted = preflight.filesToPush[idx...].map { $0.relPath }
+                    cancelOutcome = .cancelled(CoreLogic.formatPushCancelReport(written: writtenFiles, partial: partialFile, notStarted: unstarted))
+                    return
+                }
 
-            let elapsed = max(Date().timeIntervalSince(startTime), 0.1)
-            let speed = Double(completedBytes) / elapsed
-            let frac = totalBytes > 0 ? min(Double(completedBytes) / Double(totalBytes), 1.0) : nil
-            onProgress(PushProgress(
-                phase: "Pushing",
-                fraction: frac,
-                detail: CoreLogic.formatTransferStatus(
+                let elapsed = max(Date().timeIntervalSince(startTime), 0.1)
+                let speed = Double(completedBytes) / elapsed
+                let frac = totalBytes > 0 ? min(Double(completedBytes) / Double(totalBytes), 1.0) : nil
+                onProgress(PushProgress(
                     phase: "Pushing",
-                    completedFiles: idx,
-                    totalFiles: totalFiles,
-                    completedBytes: completedBytes,
-                    totalBytes: totalBytes,
-                    speedBytesPerSec: speed
-                )
-            ))
+                    fraction: frac,
+                    detail: CoreLogic.formatTransferStatus(
+                        phase: "Pushing",
+                        completedFiles: idx,
+                        totalFiles: totalFiles,
+                        completedBytes: completedBytes,
+                        totalBytes: totalBytes,
+                        speedBytesPerSec: speed
+                    )
+                ))
 
-            let localItem = "\(preflight.localRootPath)/\(file.relPath)"
-            let remoteItem = "\(preflight.remoteRootPath)/\(file.relPath)"
+                let localItem = "\(preflight.localRootPath)/\(file.relPath)"
+                let remoteItem = "\(preflight.remoteRootPath)/\(file.relPath)"
 
-            do {
-                let res = try AdbClient.runProcess(
-                    executable: adbPath,
-                    arguments: ["-s", serial, "push", localItem, remoteItem],
-                    tracker: tracker
-                )
-                if res.exitCode != 0 {
+                do {
+                    let res = try AdbClient.runProcess(
+                        executable: adbPath,
+                        arguments: ["-s", serial, "push", localItem, remoteItem],
+                        tracker: tracker
+                    )
+                    if res.exitCode != 0 {
+                        partialFile = file.relPath
+                        let errMsg = res.stderr.isEmpty ? res.stdout : res.stderr
+                        let unstarted = preflight.filesToPush.dropFirst(idx + 1).map { $0.relPath }
+                        throw AdbError.commandFailed(CoreLogic.formatPushFailureReport(
+                            phase: "push",
+                            file: file.relPath,
+                            reason: errMsg,
+                            written: writtenFiles,
+                            partial: partialFile,
+                            notStarted: unstarted
+                        ))
+                    }
+                } catch AdbError.cancelled {
                     partialFile = file.relPath
-                    let errMsg = res.stderr.isEmpty ? res.stdout : res.stderr
+                    let unstarted = preflight.filesToPush.dropFirst(idx + 1).map { $0.relPath }
+                    cancelOutcome = .cancelled(CoreLogic.formatPushCancelReport(written: writtenFiles, partial: partialFile, notStarted: unstarted))
+                    return
+                } catch let err as AdbError {
+                    throw err
+                } catch {
+                    partialFile = file.relPath
                     let unstarted = preflight.filesToPush.dropFirst(idx + 1).map { $0.relPath }
                     throw AdbError.commandFailed(CoreLogic.formatPushFailureReport(
                         phase: "push",
                         file: file.relPath,
-                        reason: errMsg,
+                        reason: error.localizedDescription,
                         written: writtenFiles,
                         partial: partialFile,
                         notStarted: unstarted
                     ))
                 }
-            } catch AdbError.cancelled {
-                partialFile = file.relPath
-                let unstarted = preflight.filesToPush.dropFirst(idx + 1).map { $0.relPath }
-                return .cancelled(CoreLogic.formatPushCancelReport(written: writtenFiles, partial: partialFile, notStarted: unstarted))
-            } catch let err as AdbError {
-                throw err
-            } catch {
-                partialFile = file.relPath
-                let unstarted = preflight.filesToPush.dropFirst(idx + 1).map { $0.relPath }
-                throw AdbError.commandFailed(CoreLogic.formatPushFailureReport(
-                    phase: "push",
-                    file: file.relPath,
-                    reason: error.localizedDescription,
-                    written: writtenFiles,
-                    partial: partialFile,
-                    notStarted: unstarted
-                ))
-            }
 
-            writtenFiles.append(file.relPath)
-            completedBytes += file.sizeBytes
+                writtenFiles.append(file.relPath)
+                completedBytes += file.sizeBytes
+            }
+            if let outcome = cancelOutcome {
+                return outcome
+            }
         }
 
         let elapsed = max(Date().timeIntervalSince(startTime), 0.1)

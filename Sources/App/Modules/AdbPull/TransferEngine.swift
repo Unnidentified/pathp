@@ -232,41 +232,43 @@ final class TransferEngine {
 
         do {
             for task in preflight.plan.tasks {
-                if tracker.isCancelled {
-                    stopPolling()
-                    throw AdbError.cancelled
-                }
-                let remoteItem = preflight.isSingleFile ? cleanOrigin : "\(cleanOrigin)/\(task.remoteRelPath)"
-                let destParent: String
-                if task.destSubdirRelPath.isEmpty {
-                    destParent = "\(cleanDest)/"
-                } else {
-                    let sub = "\(cleanDest)/\(task.destSubdirRelPath)"
-                    try fm.createDirectory(atPath: sub, withIntermediateDirectories: true, attributes: nil)
-                    destParent = "\(sub)/"
-                }
+                try autoreleasepool {
+                    if tracker.isCancelled {
+                        stopPolling()
+                        throw AdbError.cancelled
+                    }
+                    let remoteItem = preflight.isSingleFile ? cleanOrigin : "\(cleanOrigin)/\(task.remoteRelPath)"
+                    let destParent: String
+                    if task.destSubdirRelPath.isEmpty {
+                        destParent = "\(cleanDest)/"
+                    } else {
+                        let sub = "\(cleanDest)/\(task.destSubdirRelPath)"
+                        try fm.createDirectory(atPath: sub, withIntermediateDirectories: true, attributes: nil)
+                        destParent = "\(sub)/"
+                    }
 
-                var args = ["-s", serial, "pull"]
-                if options.preserveTimestamps {
-                    args.append("-a")
-                }
-                args.append(remoteItem)
-                args.append(destParent)
+                    var args = ["-s", serial, "pull"]
+                    if options.preserveTimestamps {
+                        args.append("-a")
+                    }
+                    args.append(remoteItem)
+                    args.append(destParent)
 
-                let res: ProcessResult
-                do {
-                    res = try AdbClient.runProcess(executable: adbPath, arguments: args, tracker: tracker)
-                } catch AdbError.cancelled {
-                    throw AdbError.cancelled
-                } catch let err as AdbError {
-                    throw err
-                } catch {
-                    throw AdbError.commandFailed("Pull failed on \(task.remoteRelPath): \(error.localizedDescription)")
-                }
-                if res.exitCode != 0 {
-                    stopPolling()
-                    let errMsg = res.stderr.isEmpty ? res.stdout : res.stderr
-                    throw AdbError.commandFailed("adb pull failed on \(task.remoteRelPath): \(errMsg.trimmingCharacters(in: .whitespacesAndNewlines))")
+                    let res: ProcessResult
+                    do {
+                        res = try AdbClient.runProcess(executable: adbPath, arguments: args, tracker: tracker)
+                    } catch AdbError.cancelled {
+                        throw AdbError.cancelled
+                    } catch let err as AdbError {
+                        throw err
+                    } catch {
+                        throw AdbError.commandFailed("Pull failed on \(task.remoteRelPath): \(error.localizedDescription)")
+                    }
+                    if res.exitCode != 0 {
+                        stopPolling()
+                        let errMsg = res.stderr.isEmpty ? res.stdout : res.stderr
+                        throw AdbError.commandFailed("adb pull failed on \(task.remoteRelPath): \(errMsg.trimmingCharacters(in: .whitespacesAndNewlines))")
+                    }
                 }
             }
             stopPolling()
