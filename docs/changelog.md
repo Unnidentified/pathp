@@ -24,13 +24,9 @@ From 2.2 onwards, each entry is written in the release description template from
 
 </br>
 
-| `Config` window (`arm64`) | `Config` window (`x86_64`) |
-| :---: | :---: |
-| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config.png" width="360" alt="Config window on arm64 with adbpull, adbpush, pathcop, and byper enabled" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config-intel.png" width="360" alt="Config window on x86_64 with byper disabled as Apple Silicon only" /> |
-
-| Hosted `byper` popover |
-| :---: |
-| <img src="https://raw.githubusercontent.com/Unnidentified/byper/main/docs/ui/popover-cutout.png" width="320" alt="Background-free cutout of the byper Liquid Glass popover" /> |
+| `Config` window (`arm64`) | `Config` window (`x86_64`) | Hosted `byper` popover |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config.png" width="280" alt="Config window on arm64 with adbpull, adbpush, pathcop, and byper enabled" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config-intel.png" width="280" alt="Config window on x86_64 with byper disabled as Apple Silicon only" /> | <img src="https://raw.githubusercontent.com/Unnidentified/byper/main/docs/ui/popover-cutout.png" width="215" alt="Background-free cutout of the byper Liquid Glass popover" /> |
 
 | Offline status before | Offline status after |
 | :---: | :---: |
