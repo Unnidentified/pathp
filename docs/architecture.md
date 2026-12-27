@@ -16,7 +16,7 @@ The four modules are adbpull, the pull-only Android transfer window; adbpush, th
 | `Sources/App/Shared/Adb/AdbClient.swift` | Finds `adb`, runs it in a cancellable way, detects devices, lists remote files, checks `df -k` free space, checks existing files, and creates remote folders. |
 | `Sources/App/Shared/Adb/CoreLogic.swift` | Pure functions with no side effects: parsing, `df -k` parsing, NTFS/Android scanning, pull planning, overwrite diffing, cancel reporting, comparing manifests, formatting. This is the part the unit tests cover. |
 | `Sources/App/Shared/Adb/RemoteBrowserSheet.swift` | Shared Finder-style Android file browser sheet with Refresh and optional `directoriesOnly` mode. |
-| `Sources/App/Shared/Adb/Verifier.swift` | SHA-256 verification for both pull and push: parallel on the phone, sequential on the Mac/destination. |
+| `Sources/App/Shared/Adb/Verifier.swift` | SHA-256 verification for both pull and push: chunked on the phone, sequential on the Mac/destination. |
 | `Sources/App/Modules/Pathcop/PathcopModule.swift` | The pathcop settings window, preference migration, and starting and stopping the Finder extension (`Quit pathcop`). |
 | `Sources/App/Modules/AdbPull/AdbPullWindowController.swift` | The pull-only adbpull window and `Quit adbpull`. |
 | `Sources/App/Modules/AdbPull/TransferEngine.swift` | Checks before copying (does the origin exist, how big is it, is there room, are the filenames NTFS-safe), then runs the pull without nesting folders. |
@@ -28,7 +28,7 @@ The four modules are adbpull, the pull-only Android transfer window; adbpush, th
 | `Resources/AppIcon*.icns` and `Resources/Assets.car` | The dark and light app icons, with a full-bleed Light, Dark and Tintable asset catalog. Dark is the default. See [icons.md](icons.md). |
 | `Resources/MenuBarIcon.png` and `Resources/MenuBarIcon@2x.png` | The native menu bar glyph, a template image derived from the Bauhaus nested-square app icon. |
 | `Resources/ext.entitlements` | The extension sandbox: read-only user-selected files, plus `/` and `/Volumes/` so the menu works on external drives. |
-| `Tests/run-tests.swift` | Standalone offline unit tests for `CoreLogic.swift`. |
+| `Tests/run-tests.swift` | Standalone offline unit tests for `CoreLogic.swift` and `AdbClient.swift`. |
 | `Casks/pathp.rb`, `Casks/adbpull.rb`, `cask_renames.json` | The embedded Homebrew tap: both casks and the `pathcop` to `pathp` rename mapping, living in this repository. |
 | `scripts/render-cask.sh` | Renders `Casks/pathp.rb` from `sha256sums.txt`, or updates it in place with `--write`. |
 | `scripts/extract-changelog.py` | Lifts one version's section out of `docs/changelog.md` to become the release description. |
@@ -75,9 +75,9 @@ Ad-hoc signed builds cannot use Apple App Groups, so the app and the Finder exte
 
 If that file does not exist yet, both sides fall back to the older locations, `~/Library/Application Support/pathcop/prefs.json` and then `~/Library/Application Support/CopyPath/prefs.json`, so preferences survive the rename to pathp. The extension reads the file fresh on every right-click, which is why toggling a checkbox applies immediately, with no restart and no inter-process messaging.
 
-The keys, all defaulting to `true`, are `copyPath`, `copyTree`, `copyContents`, `copyFilename` and `filenameKeepExtension`.
+The keys, all defaulting to `true`, are `enabled`, `copyPath`, `copyTree`, `copyContents`, `copyFilename` and `filenameKeepExtension`.
 
-adbpull keeps its own preferences in `UserDefaults` under `adbpull.*` keys: `originPath`, `destinationPath`, `preserveTimestamps`, `maintainFolderStructure`, `skipNomedia` and `verifySha256`. On first launch they migrate once from the legacy `com.gefaass.pathcop` domain if needed.
+adbpull keeps its own preferences in `UserDefaults` under `adbpull.*` keys: `originPath`, `destinationPath`, `preserveTimestamps`, `maintainFolderStructure`, `skipNomedia` and `verifySha256`. On first launch they migrate once from the legacy `com.gefaass.pathcop` domain if needed. adbpush keeps separate preferences under `adbpush.*` keys: `originPath`, `destinationPath`, `maintainFolderStructure` and `verifySha256`.
 
 ## The four Finder actions
 
@@ -85,7 +85,7 @@ The menu appears when you right-click selected items, a folder background, or a 
 
 The menu icons are SF Symbols drawn centered on a shared 16x16 white canvas, with `isTemplate = false`. That keeps wide symbols like `textformat` aligned with the rest and readable whether the menu row is highlighted or not.
 
-**Copy Path** copies the full path, joining multiple selections with spaces. Paths containing spaces or quotes are wrapped in double quotes, with inner quotes escaped, so the result pastes cleanly into a shell.
+**Copy Path** copies the full path, joining multiple selections with spaces. Paths that are empty or contain whitespace or shell metacharacters outside a safe ASCII allowlist are wrapped in POSIX single quotes so the result pastes literally into a shell without variable or command expansion.
 
 **Copy Filename** copies just the file name. If `filenameKeepExtension` is off, the extension is stripped, except for dotfiles, which are left intact. Multiple selections join with spaces.
 
@@ -104,6 +104,7 @@ Right-clicking a huge folder should never hang Finder, so the extension caps its
 | Max content files | 200 | `FinderSync.swift`, `maxContentFiles` |
 | Max total content bytes | 1,000,000 | `FinderSync.swift`, `maxContentBytes` |
 | Max characters per file in a tree | 50,000 | `FinderSync.swift`, `clip` |
+| Max bytes read per file | 256,000 | `FinderSync.swift`, `maxSingleFileReadBytes` |
 
 ## External drives
 
@@ -137,13 +138,13 @@ Before anything is copied, `TransferEngine.preflight` runs three checks:
 
 1. The remote path exists and is a folder or a regular file, and its exact size in bytes is inventoried.
 2. The destination has enough free space. If not, the transfer stops cleanly before writing anything.
-3. Every relative path is scanned for NTFS-unfriendly names: `<>:"\|?*`, trailing dots, trailing spaces. If any are found, an alert shows examples and asks whether to continue or cancel. Nothing is renamed either way.
+3. Every relative path is scanned for NTFS-unfriendly names: `<>:"\|?*`, control characters (`0x00`-`0x1F`), reserved Windows device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`), trailing dots, and trailing spaces. If any are found, an alert shows examples and asks whether to continue or cancel. Nothing is renamed either way.
 
 ### Verifying with SHA-256
 
 With **Verify SHA-256 after transfer** on, both sides are hashed at the same time, on background queues:
 
-- On the phone, `sha256sum` runs in parallel, four files at a time, because flash storage reads happily in parallel.
+- On the phone, `sha256sum` runs sequentially in chunks capped at 40 files and 16 KB of quoted UTF-8 arguments per shell call, reporting live progress, speed, and ETA.
 - On the destination, hashing is single-threaded with an 8 MB buffer, reading files in sorted order. That keeps reads sequential, so an external spinning hard drive does not thrash. This is a deliberate rule, not an oversight.
 - Paths are normalized to Unicode NFC on both sides before comparing, so Android NFC names and macOS NFD names do not produce false mismatches. `.DS_Store` files on the destination are ignored.
 
@@ -155,7 +156,7 @@ With **Verify SHA-256 after transfer** on, both sides are hashed at the same tim
 - **Explicit confirmations:** warns and lists existing files before overwriting anything on the device, and never deletes files on the phone (no sync-delete mode).
 - **No fake flags:** `adb push` does not support `-a` (preserve timestamps), so `adbpush` only offers **Maintain folder-structure** (default on) and **Verify SHA-256 after transfer** (default on).
 - **Per-file execution and cancel reporting:** pushes files one by one after creating directories with `mkdir -p`, so cancelling mid-transfer reports the exact count of written files, the single interrupted file (if any), and files that never started.
-- **Verification:** hashes the Mac origin sequentially with `CC_SHA256` (avoiding HDD thrashing) while hashing only the pushed files on the device with `sha256sum`, comparing NFC-normalized paths so unrelated pre-existing phone files are ignored.
+- **Verification:** hashes the Mac origin sequentially with `CC_SHA256` (avoiding HDD thrashing) while hashing only the pushed files on the device with chunked `sha256sum` (up to 40 files / 16 KB per call), comparing NFC-normalized paths so unrelated pre-existing phone files are ignored.
 
 ## Starting the app, and Start on login
 
