@@ -319,7 +319,6 @@ final class TransferEngine {
                     originPath: cleanOrigin,
                     destinationPath: cleanDest,
                     expectedFiles: preflight.filesToPull,
-                    skipNomedia: options.skipNomedia,
                     tracker: tracker
                 ) { msg, frac in
                     onProgress(TransferProgress(phase: "Verifying", fraction: frac, detail: msg))

@@ -51,7 +51,6 @@ final class Verifier {
         originPath: String,
         destinationPath: String,
         expectedFiles: [RemoteFile],
-        skipNomedia: Bool,
         tracker: ProcessTracker,
         onProgress: @escaping (String, Double?) -> Void
     ) throws -> VerificationReport {
