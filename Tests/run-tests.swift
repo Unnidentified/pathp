@@ -536,6 +536,15 @@ func testRunProcessDoesNotLeakFileDescriptors() {
         let afterErr = countOpenFileDescriptors()
         expect(threw, "missing executable should throw")
         expect(afterErr <= beforeErr, "failed runProcess leaked file descriptors: before=\(beforeErr), after=\(afterErr)")
+
+        // Non-UTF8 bytes in stdout or stderr should decode lossily instead of turning into "".
+        let badUtf8 = try AdbClient.runProcess(
+            executable: "/bin/sh",
+            arguments: ["-c", "printf 'ok\\377end'; printf 'err\\376msg' >&2"]
+        )
+        expect(badUtf8.exitCode == 0, "non-UTF8 exitCode mismatch")
+        expect(badUtf8.stdout.contains("ok") && badUtf8.stdout.contains("end"), "non-UTF8 stdout dropped: \(badUtf8.stdout.debugDescription)")
+        expect(badUtf8.stderr.contains("err") && badUtf8.stderr.contains("msg"), "non-UTF8 stderr dropped: \(badUtf8.stderr.debugDescription)")
     } catch {
         expect(false, "unexpected error in runProcess test: \(error)")
     }

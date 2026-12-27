@@ -179,8 +179,8 @@ final class AdbClient {
             throw AdbError.cancelled
         }
 
-        let stdout = String(data: outData, encoding: .utf8) ?? ""
-        let stderr = String(data: errData, encoding: .utf8) ?? ""
+        let stdout = String(decoding: outData, as: UTF8.self)
+        let stderr = String(decoding: errData, as: UTF8.self)
         return ProcessResult(exitCode: proc.terminationStatus, stdout: stdout, stderr: stderr)
     }
 
