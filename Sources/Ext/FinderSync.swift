@@ -299,20 +299,20 @@ class FinderSync: FIFinderSync {
         let urls = targetURLs()
         guard !urls.isEmpty else { return }
 
-        let files = collectTextFiles(from: urls)
-        guard !files.isEmpty else {
+        let collected = collectTextFiles(from: urls)
+        guard !collected.files.isEmpty else {
             copyToClipboard("(no readable text files found)")
             return
         }
 
         // One file: its raw contents, nothing added.
-        if files.count == 1 && urls.count == 1 && !isDir(urls[0]) {
-            copyToClipboard(readText(at: files[0]) ?? "")
+        if collected.files.count == 1 && urls.count == 1 && !isDir(urls[0]) {
+            copyToClipboard(readText(at: collected.files[0]) ?? "")
             return
         }
 
         // Folders or several files: contents laid out as a tree, spacing kept.
-        copyToClipboard(contentsTree(for: files))
+        copyToClipboard(contentsTree(for: collected.files, hitFileLimit: collected.hitFileLimit))
     }
 
     // Extension -> markdown fence language.
@@ -354,11 +354,11 @@ class FinderSync: FIFinderSync {
         }
     }
 
-    private func collectTextFiles(from urls: [URL]) -> [URL] {
+    private func collectTextFiles(from urls: [URL]) -> (files: [URL], hitFileLimit: Bool) {
         var out: [URL] = []
         var seen = Set<String>()
+        var hitFileLimit = false
         func add(_ url: URL) {
-            guard out.count < maxContentFiles else { return }
             let key = url.standardizedFileURL.path
             guard !seen.contains(key) else { return }
             seen.insert(key)
@@ -366,6 +366,10 @@ class FinderSync: FIFinderSync {
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &flag),
                   !flag.boolValue,
                   isTextFile(url) else { return }
+            if out.count >= maxContentFiles {
+                hitFileLimit = true
+                return
+            }
             out.append(url)
         }
         for url in urls {
@@ -376,19 +380,16 @@ class FinderSync: FIFinderSync {
                     at: url, includingPropertiesForKeys: [.isDirectoryKey],
                     options: [.skipsHiddenFiles])
                 while let item = walker?.nextObject() as? URL {
-                    if out.count >= maxContentFiles { break }
-                    var d: ObjCBool = false
-                    if FileManager.default.fileExists(atPath: item.path, isDirectory: &d),
-                       !d.boolValue, isTextFile(item) {
-                        add(item)
-                    }
+                    add(item)
+                    if hitFileLimit { break }
                 }
             } else {
                 add(url)
             }
-            if out.count >= maxContentFiles { break }
+            if hitFileLimit { break }
         }
-        return out.sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
+        let sorted = out.sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
+        return (sorted, hitFileLimit)
     }
 
     private func isTextFile(_ url: URL) -> Bool {
@@ -442,10 +443,11 @@ class FinderSync: FIFinderSync {
         return slice
     }
 
-    private func contentsTree(for files: [URL]) -> String {
+    private func contentsTree(for files: [URL], hitFileLimit: Bool) -> String {
         let base = commonBase(of: files)
         var parts: [String] = []
         var total = 0
+        var truncated = false
         for (i, file) in files.enumerated() {
             let rel = relativePath(of: file, to: base)
             let lang = fenceLanguage(for: file)
@@ -454,10 +456,15 @@ class FinderSync: FIFinderSync {
             let clipped = clip(body, limit: 50_000)
             parts.append("## \(rel)\n```\(lang)\n\(clipped)\n```")
             total += clipped.utf8.count
-            if total >= maxContentBytes || i + 1 >= maxContentFiles {
+            let hasMoreFiles = (i + 1 < files.count)
+            if total >= maxContentBytes && hasMoreFiles {
+                truncated = true
                 parts.append("\n… (truncated, too much content)")
                 break
             }
+        }
+        if !truncated && hitFileLimit {
+            parts.append("\n… (truncated, too much content)")
         }
         parts.append("")
         parts.append("\(files.count) file\(files.count == 1 ? "" : "s")")
