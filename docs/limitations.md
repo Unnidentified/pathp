@@ -23,6 +23,13 @@ The known limits of pathp, grouped by area. A few of these are deliberate trade-
 - **macOS `.DS_Store` files are skipped on push.** Other dotfiles (such as `.nomedia`) are pushed if present so Android MediaStore behavior stays predictable.
 - **Standalone cask:** `adbpush` is bundled inside `pathp` only (no separate standalone cask).
 
+## byper module (Apple Silicon only)
+
+- **Intel Macs are unsupported for `byper`.** Intel (`x86_64`) builds omit all `byper` code, helper binaries, FiraCode fonts, and extra frameworks, and display `byper` disabled with `Apple Silicon only` in **Config**.
+- **Bypass requires SIP debug relaxation and a SUID CLI.** Charge bypass needs `csrutil enable --without debug` (set in Recovery) and `/usr/local/bin/byper` owned by `root:wheel` with mode `4755`. `pathp.app` itself stays unprivileged (`0755`) and never prompts on background polls.
+- **Standalone coexistence.** Do not run standalone `byper.app` and pathp's `byper` module at the same time. If standalone `byper.app` is already running, `pathp` avoids a duplicate battery pill and shows `standalone app running` in **Config**. Running `brew uninstall --cask byper` removes `/usr/local/bin/byper`, after which pathp's module will show `CLI setup needed` until reinstalled.
+- **Building `arm64` requires the macOS 26+ SDK.** `byper`'s Liquid Glass popover uses `.glassEffect(...)` (with a solid dark fallback at runtime on macOS 11 through 25). Building the `x86_64` bundle works on macOS 15+ SDKs.
+
 ## Testing
 
-- **Some things are only verified by hand.** The offline unit tests in `Tests/run-tests.swift` cover adbpull parsing, NTFS scanning, pull planning and manifest comparison, and CI verifies builds and signatures. The Finder right-click interface and real USB phone transfers still need manual testing on a Mac.
+- **Some things are only verified by hand.** The offline unit tests in `Tests/run-tests.swift` cover adbpull parsing, NTFS scanning, pull planning and manifest comparison, and CI verifies builds and signatures (`macos-15-intel` for `x86_64`, `macos-latest` for `arm64`). The Finder right-click interface, real USB phone transfers, macOS 11/12 runtime, native Intel Mac runtime, and fresh SIP-enabled admin prompt flow still need manual testing on hardware.

@@ -59,7 +59,7 @@ Because the changelog section is written in this template, `scripts/extract-chan
 Run these on a Mac before publishing:
 
 ```bash
-bash -n build.sh build-split.sh release.sh scripts/render-cask.sh
+bash -n build.sh build-split.sh release.sh scripts/render-cask.sh scripts/sync-byper.sh
 python3 scripts/check-style.py
 SDK=$(xcrun --show-sdk-path)
 mkdir -p build
@@ -69,6 +69,8 @@ swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sou
 ./build-split.sh
 codesign -v --deep --strict pathp.app pathp-arm.app pathp-intel.app
 ```
+
+When bumping the vendored `Unnidentified/byper` release before cutting a release, run `./scripts/sync-byper.sh <tag>` and verify `Vendor/byper/UPSTREAM.json` and `python3 scripts/check-style.py`. On `arm64`, `build-split.sh` requires the macOS 26+ SDK (matching `macos-latest` in CI and `build.yml`) and verifies `AppIntents` is weak-linked and bundled executables remain non-SUID (`0755`).
 
 ## Publishing
 
