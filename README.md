@@ -3,9 +3,9 @@
 [![Build](https://github.com/Unnidentified/pathp/actions/workflows/build.yml/badge.svg)](https://github.com/Unnidentified/pathp/actions/workflows/build.yml)
 [![CI](https://github.com/Unnidentified/pathp/actions/workflows/ci.yml/badge.svg)](https://github.com/Unnidentified/pathp/actions/workflows/ci.yml)
 
-**pathp** (`paste a path`: copy from a place, paste in another) is a ~7mb minimal native macOS utility combining three very simple tools inside one menu bar app with separate windows:
+**pathp** (`path, paste`: copy from a place, paste in another) is a minimal native macOS utility (~10 MB) combining three very simple tools inside one menu bar app with separate windows:
 
-- **adbpull**: pulls folders or files from a connected Android device over `adb` with a Finder-style expandable list file explorer and optional SHA-256 verification (parallel on Android, sequential single-stream on destination).
+- **adbpull**: pulls folders or files from a connected Android device over `adb` with a Finder-style expandable list file explorer and optional SHA-256 verification (chunked on Android, sequential single-stream on destination).
 - **adbpush**: pushes local files or folders to a connected Android device over `adb` with free-space, overwrite, and filename checks, never deleting anything on the device, and optional SHA-256 verification.
 - **pathcop**: adds four Finder right-click actions (Copy Path, Copy Tree, Copy Contents, Copy Filename) across your startup disk, Desktop, and external drives (`/Volumes/`).
 

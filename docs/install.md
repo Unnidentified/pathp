@@ -1,12 +1,12 @@
 # Installing pathp
 
-pathp is a menu bar app with two tools: pathcop, which adds copy actions to Finder's right-click menu, and adbpull, which pulls files from an Android device over `adb`. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
+pathp is a menu bar app with three tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; and adbpush, which pushes local files to an Android device over `adb`. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
 
 ## What you need
 
 - macOS 11.0 Big Sur or newer.
 - Apple Silicon (`arm64`) or Intel (`x86_64`).
-- For adbpull only: `adb` installed on the Mac, and an Android device with USB debugging enabled. pathcop does not need either.
+- For adbpull and adbpush only: `adb` installed on the Mac, and an Android device with USB debugging enabled. pathcop does not need either.
 
 ## Install with Homebrew
 
@@ -25,7 +25,7 @@ brew tap Unnidentified/pathp https://github.com/Unnidentified/pathp.git
 brew install --cask Unnidentified/pathp/pathp
 ```
 
-If you want to use adbpull and do not have `adb` yet, install Android Platform Tools too:
+If you want to use adbpull or adbpush and do not have `adb` yet, install Android Platform Tools too:
 
 ```bash
 brew install --cask android-platform-tools
@@ -96,7 +96,7 @@ You can also build on GitHub. Fork the repo, open the **Actions** tab and run th
 
 ## Uninstall
 
-1. Click **Quit both** in the menu bar. If Start on login is on, turn it off first in the Config window.
+1. Click **Quit all** in the menu bar. If Start on login is on, turn it off first in the Config window.
 2. Delete `/Applications/pathp.app`, or run `brew uninstall --cask pathp`.
 3. Optionally delete the preferences in `~/Library/Application Support/pathp/` and `~/Library/Preferences/com.gefaass.pathp.plist`.
 4. Run `killall Finder` so Finder drops the extension.

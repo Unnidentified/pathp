@@ -36,7 +36,7 @@ The app bundles both icons, plus a compiled full-bleed Light, Dark and Tintable 
 
 By default the icon is on Auto and follows the macOS appearance. `Sources/App/Modules/Config/ConfigModule.swift` watches for appearance changes and updates both the application icon and the Dock tile, so macOS Dock dark-icon mode preserves the exact slate `#3D5462` instead of crushing it to near-black.
 
-You can override it in the Config window, opened from the menu bar just above Quit both. The App icon control offers Auto, Dark and Light, next to Start on login, and your choice is saved in `UserDefaults` as `appIconMode`.
+You can override it in the Config window, opened from the menu bar just above Quit all. The App icon control offers Auto, Dark and Light, next to Start on login, and your choice is saved in `UserDefaults` as `appIconMode`.
 
 When pathp is not running, Finder shows the bundled dark icon. That is one of the known limits in [limitations.md](limitations.md).
 

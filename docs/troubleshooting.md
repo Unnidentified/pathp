@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Fixes for the problems people actually run into, roughly in the order they tend to appear: first launch, the Finder menu, then adbpull. If your problem is a known trade-off rather than a fault, it will be listed in [limitations.md](limitations.md).
+Fixes for the problems people actually run into, roughly in the order they tend to appear: first launch, the Finder menu, then adbpull and adbpush. If your problem is a known trade-off rather than a fault, it will be listed in [limitations.md](limitations.md).
 
 ## macOS says pathp is damaged or cannot be opened
 
@@ -59,17 +59,17 @@ On macOS 13 and newer, registering a login item can fail if the app was launched
 
 Everything you selected was skipped. That happens when files are filtered out as binary, contain a NUL byte in their first 8192 bytes, are hidden files inside a folder, or cannot be read because of permissions. Try selecting a plain text file directly to confirm Copy Contents itself is working.
 
-## adbpull says "adb not found"
+## adbpull or adbpush says "adb not found"
 
-adbpull does not bundle `adb`. Install Android Platform Tools with Homebrew:
+Neither module bundles `adb`. Install Android Platform Tools with Homebrew:
 
 ```bash
 brew install --cask android-platform-tools
 ```
 
-Or extract Google's Platform Tools zip into `~/Downloads/platform-tools/`, so that `~/Downloads/platform-tools/adb` exists. Then click **Refresh** in the adbpull window.
+Or extract Google's Platform Tools zip into `~/Downloads/platform-tools/`, so that `~/Downloads/platform-tools/adb` exists. Then click **Refresh** in the adbpull or adbpush window.
 
-## adbpull says the device is unauthorized or offline
+## adbpull or adbpush says the device is unauthorized or offline
 
 1. Unlock the Android phone and accept the **Allow USB debugging** prompt.
 2. Check the USB connection mode, and that the cable carries data, not just power. Replugging often clears an `offline` state.
@@ -83,9 +83,9 @@ That message appears when typing or pasting paths by hand so the wrong side hold
 
 Before writing anything, `adbpush` checks which target paths already exist on the device and lists them for confirmation. Click **Cancel** to leave the device untouched, or **Overwrite and push** to replace only those listed files. Nothing else on the device is ever deleted.
 
-## adbpull warns about NTFS-unfriendly filenames
+## adbpull or adbpush warns about NTFS-unfriendly filenames
 
-Some Android filenames are fine on the phone but illegal on Windows NTFS: paths containing `<>:"\|?*`, or ending with a dot or a space, like `mp3.`. adbpull flags these before copying and never renames anything silently.
+Some Android filenames are fine on the phone but illegal on Windows NTFS: paths containing `<>:"\|?*` or control characters, reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`), or ending with a dot or a space, like `mp3.`. Both tools flag these before copying and never rename anything silently.
 
 Click **Continue** if your destination filesystem accepts those names, as APFS and ext4 do. Click **Cancel** if you would rather rename the files on the phone first.
 

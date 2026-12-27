@@ -21,13 +21,13 @@ body:
     id: volume
     attributes:
       label: Location, volume, or Android device
-      description: Startup disk, external drive (APFS/exFAT/NTFS), network share, or Android phone model for adbpull
+      description: Startup disk, external drive (APFS/exFAT/NTFS), network share, or Android phone model for adbpull/adbpush
     validations:
       required: false
   - type: textarea
     id: problem
     attributes:
       label: What happened
-      description: Which tool (pathcop or adbpull), option, expected behavior, and actual result or error
+      description: Which tool (pathcop, adbpull, adbpush, or Config), option, expected behavior, and actual result or error
     validations:
       required: true

@@ -63,7 +63,7 @@ bash -n build.sh build-split.sh release.sh scripts/render-cask.sh
 python3 scripts/check-style.py
 SDK=$(xcrun --show-sdk-path)
 mkdir -p build
-swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Tests/run-tests.swift
+swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Tests/run-tests.swift
 ./build/run-tests
 ./build.sh
 ./build-split.sh
