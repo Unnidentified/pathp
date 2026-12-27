@@ -7,7 +7,8 @@ let coordinator = AppCoordinator(
     primaryModules: [
         AdbPullWindowController(),
         AdbPushWindowController(),
-        PathcopModule()
+        PathcopModule(),
+        ByperModule()
     ],
     utilityModules: [
         ConfigModule()

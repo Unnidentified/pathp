@@ -1,5 +1,5 @@
 #!/bin/bash
-# Local unified pathp (pathcop + adbpull) build (macOS 11.0+). No Xcode required.
+# Local unified pathp (pathcop + adbpull + adbpush + arm64 byper) build (macOS 11.0+). No Xcode required.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -23,6 +23,35 @@ swiftc -target "$TARGET" -sdk "$SDK" -O \
   build/FinderSync.o build/extmain.o \
   -framework Cocoa -framework FinderSync
 
+EXTRA_SWIFT_SOURCES=()
+EXTRA_FRAMEWORKS=()
+if [ "$ARCH" = "arm64" ]; then
+  BYPER_VERSION=$(python3 -c 'import json; print(json.load(open("Vendor/byper/UPSTREAM.json"))["tag"])')
+  echo "==> byper CLI + helper (${TARGET}, ${BYPER_VERSION})"
+  clang -target "$TARGET" -isysroot "$SDK" -O3 -std=c11 -fobjc-arc \
+    -Wno-unguarded-availability-new \
+    -DBYPER_VERSION="\"${BYPER_VERSION}\"" \
+    -I Vendor/byper/src \
+    Vendor/byper/src/*.c Vendor/byper/src/*.m \
+    -framework IOKit -framework CoreFoundation -framework Foundation -framework CoreGraphics \
+    -o build/byper
+  clang -target "$TARGET" -isysroot "$SDK" -O3 -std=c11 -fobjc-arc \
+    Vendor/byper/src/app/install_helper.c \
+    -o build/byper-cli-installer
+  for f in Vendor/byper/src/app/*.swift; do
+    [ "$(basename "$f")" = "AppDelegate.swift" ] && continue
+    EXTRA_SWIFT_SOURCES+=("$f")
+  done
+  EXTRA_FRAMEWORKS=(
+    -framework SwiftUI
+    -framework IOKit
+    -framework Carbon
+    -Xlinker -weak_framework -Xlinker AppIntents
+    -framework Security
+    -framework Combine
+  )
+fi
+
 echo "==> host app (${TARGET})"
 swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
   -o build/pathp \
@@ -32,8 +61,11 @@ swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
   Sources/App/Modules/Pathcop/*.swift \
   Sources/App/Modules/AdbPull/*.swift \
   Sources/App/Modules/AdbPush/*.swift \
+  Sources/App/Modules/Byper/*.swift \
   Sources/App/Modules/Config/*.swift \
-  -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers
+  ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
+  -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers \
+  ${EXTRA_FRAMEWORKS[@]+"${EXTRA_FRAMEWORKS[@]}"}
 
 echo "==> bundle"
 mkdir -p pathp.app/Contents/PlugIns/pathp.appex/Contents/MacOS
@@ -47,6 +79,16 @@ cp Resources/AppIcon*.icns pathp.app/Contents/Resources/
 cp Resources/MenuBarIcon*.png pathp.app/Contents/Resources/
 cp Resources/Assets.car pathp.app/Contents/Resources/
 cp PkgInfo pathp.app/Contents/ 2>/dev/null || printf 'APPL????' > pathp.app/Contents/PkgInfo
+
+if [ "$ARCH" = "arm64" ]; then
+  cp build/byper pathp.app/Contents/Resources/byper
+  cp build/byper-cli-installer pathp.app/Contents/Resources/byper-cli-installer
+  chmod 755 pathp.app/Contents/Resources/byper pathp.app/Contents/Resources/byper-cli-installer
+  mkdir -p pathp.app/Contents/Resources/fonts
+  cp Vendor/byper/src/app/fonts/*.ttf pathp.app/Contents/Resources/fonts/
+  codesign -s - -f pathp.app/Contents/Resources/byper
+  codesign -s - -f pathp.app/Contents/Resources/byper-cli-installer
+fi
 
 codesign -s - -f --entitlements "$(pwd)/Resources/ext.entitlements" pathp.app/Contents/PlugIns/pathp.appex
 codesign -s - -f pathp.app
