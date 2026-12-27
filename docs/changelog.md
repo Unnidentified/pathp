@@ -4,6 +4,68 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
+## 2.4
+
+#### app:
+- Added the isolated, toggleable `byper` module on Apple Silicon (vendored from `Unnidentified/byper` `3.3.0`) with its own separate menu bar battery pill, Liquid Glass popover, FiraCode fonts, CLI-only admin installer, per-uid GUI presence lockfile, standalone `byper.app` coexistence detection (`standalone app running`), and a disabled `Apple Silicon only` placeholder stub on Intel builds (`~10 MB` Intel vs `~13 MB` arm64) ([#117](https://github.com/Unnidentified/pathp/pull/117), [#118](https://github.com/Unnidentified/pathp/pull/118), [#119](https://github.com/Unnidentified/pathp/pull/119), [#120](https://github.com/Unnidentified/pathp/pull/120))
+- Added live Android SHA-256 verification progress (files, bytes, speed, and ETA) and a `Stop verification` button that returns cleanly to idle ([#65](https://github.com/Unnidentified/pathp/pull/65))
+- Formatted transfer progress cleanly on two lines to prevent unit wrapping and layout shifts, and displayed sub-KB/s transfer speeds in `B/s` ([#64](https://github.com/Unnidentified/pathp/pull/64), [#116](https://github.com/Unnidentified/pathp/pull/116))
+- Fixed `runProcess` pipe closing and error wrapping, lossy non-UTF-8 output decoding, cancel and poll-timer races, per-item autoreleasepool draining, and chunking remote shell calls by byte size ([#59](https://github.com/Unnidentified/pathp/pull/59), [#96](https://github.com/Unnidentified/pathp/pull/96), [#100](https://github.com/Unnidentified/pathp/pull/100), [#111](https://github.com/Unnidentified/pathp/pull/111), [#115](https://github.com/Unnidentified/pathp/pull/115))
+- Hardened verification and parsing: fail verification on missing expected hashes, detect case-insensitive overwrites, guard `df -k` and `formatEta` against overflow, surface device errors in `remotePathKind`, parse escaped `sha256sum` lines and delimiters, clamp negative sizes in `parseRemoteEntries`, and flag NTFS reserved device names and control characters ([#92](https://github.com/Unnidentified/pathp/pull/92), [#93](https://github.com/Unnidentified/pathp/pull/93), [#94](https://github.com/Unnidentified/pathp/pull/94), [#95](https://github.com/Unnidentified/pathp/pull/95), [#98](https://github.com/Unnidentified/pathp/pull/98), [#99](https://github.com/Unnidentified/pathp/pull/99), [#108](https://github.com/Unnidentified/pathp/pull/108), [#109](https://github.com/Unnidentified/pathp/pull/109))
+- Hardened `pathcop` Finder extension: POSIX shell-quote special characters in Copy Path, cap `readText` file size, and avoid double sniffing and false 200-file truncation ([#101](https://github.com/Unnidentified/pathp/pull/101), [#102](https://github.com/Unnidentified/pathp/pull/102), [#112](https://github.com/Unnidentified/pathp/pull/112))
+- Polished UI and quit handling: combine quit warnings across busy modules, shorten offline device status message, walk up multiple ancestors in the browser sheet, say `arrow` instead of `triangle` in the browser hint, and honor explicit light icon appearance themes ([#103](https://github.com/Unnidentified/pathp/pull/103), [#104](https://github.com/Unnidentified/pathp/pull/104), [#105](https://github.com/Unnidentified/pathp/pull/105), [#107](https://github.com/Unnidentified/pathp/pull/107), [#110](https://github.com/Unnidentified/pathp/pull/110))
+
+</br>
+
+| Dual menu bar (`pathp` + `byper`) | Hosted `byper` popover |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/menubar-dual.png" width="240" alt="pathp icon and byper battery pill side by side in the menu bar" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/byper-popover.png" width="240" alt="Hosted byper Liquid Glass popover with FiraCode fonts and thermal sparkline" /> |
+
+| `Config` window (`arm64`) | `Config` window (`x86_64`) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config.png" width="360" alt="Config window on arm64 with adbpull, adbpush, pathcop, and byper enabled" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.4/config-intel.png" width="360" alt="Config window on x86_64 with byper disabled as Apple Silicon only" /> |
+
+#### repo:
+* docs: document byper module and sync workflow by @Unnidentified in [#120](https://github.com/Unnidentified/pathp/pull/120)
+* feat: integrate byper module for arm64 builds by @Unnidentified in [#119](https://github.com/Unnidentified/pathp/pull/119)
+* feat: add module host flags and status notes by @Unnidentified in [#118](https://github.com/Unnidentified/pathp/pull/118)
+* chore: vendor byper 3.3.0 upstream snapshot by @Unnidentified in [#117](https://github.com/Unnidentified/pathp/pull/117)
+* fix: format sub-KB/s transfer speeds in B/s by @Unnidentified in [#116](https://github.com/Unnidentified/pathp/pull/116)
+* fix: decode non-UTF8 process output lossily by @Unnidentified in [#115](https://github.com/Unnidentified/pathp/pull/115)
+* refactor: drop unused skipNomedia parameter by @Unnidentified in [#114](https://github.com/Unnidentified/pathp/pull/114)
+* docs: sync stale references with adbpush and Quit all by @Unnidentified in [#113](https://github.com/Unnidentified/pathp/pull/113)
+* fix: avoid double sniff and false 200 truncation by @Unnidentified in [#112](https://github.com/Unnidentified/pathp/pull/112)
+* fix: drain autoreleasepool per transfer item by @Unnidentified in [#111](https://github.com/Unnidentified/pathp/pull/111)
+* fix: honor explicit light icon appearance theme by @Unnidentified in [#110](https://github.com/Unnidentified/pathp/pull/110)
+* fix: clamp negative sizes in parseRemoteEntries by @Unnidentified in [#109](https://github.com/Unnidentified/pathp/pull/109)
+* fix: flag NTFS reserved names and control chars by @Unnidentified in [#108](https://github.com/Unnidentified/pathp/pull/108)
+* fix: say arrow instead of triangle in browser by @Unnidentified in [#107](https://github.com/Unnidentified/pathp/pull/107)
+* fix: walk up multiple ancestors in browser sheet by @Unnidentified in [#105](https://github.com/Unnidentified/pathp/pull/105)
+* fix: shorten offline device status message by @Unnidentified in [#104](https://github.com/Unnidentified/pathp/pull/104)
+* fix: combine quit warnings across busy modules by @Unnidentified in [#103](https://github.com/Unnidentified/pathp/pull/103)
+* fix: cap FinderSync readText file size by @Unnidentified in [#102](https://github.com/Unnidentified/pathp/pull/102)
+* fix: shell-quote special chars in copy path by @Unnidentified in [#101](https://github.com/Unnidentified/pathp/pull/101)
+* fix: close cancel race and guard poll timer by @Unnidentified in [#100](https://github.com/Unnidentified/pathp/pull/100)
+* fix: parse escaped sha256 lines and delimiters by @Unnidentified in [#99](https://github.com/Unnidentified/pathp/pull/99)
+* fix: surface device errors in remotePathKind by @Unnidentified in [#98](https://github.com/Unnidentified/pathp/pull/98)
+* fix: chunk remote shell calls by byte size by @Unnidentified in [#96](https://github.com/Unnidentified/pathp/pull/96)
+* ci: switch check runner to macos-15-intel by @Unnidentified in [#97](https://github.com/Unnidentified/pathp/pull/97)
+* fix: clamp formatEta to avoid int overflow by @Unnidentified in [#95](https://github.com/Unnidentified/pathp/pull/95)
+* fix: guard df byte conversion against overflow by @Unnidentified in [#94](https://github.com/Unnidentified/pathp/pull/94)
+* fix: detect case-insensitive overwrites by @Unnidentified in [#93](https://github.com/Unnidentified/pathp/pull/93)
+* fix: fail verification on missing expected hashes by @Unnidentified in [#92](https://github.com/Unnidentified/pathp/pull/92)
+* test: pin CoreLogic edge case behavior by @Unnidentified in [#91](https://github.com/Unnidentified/pathp/pull/91)
+* Update instructions in README by @Unnidentified in [ca98b2b](https://github.com/Unnidentified/pathp/commit/ca98b2b)
+* feat: live phone SHA-256 progress and stop by @Unnidentified in [#65](https://github.com/Unnidentified/pathp/pull/65)
+* fix: format transfer status on two lines by @Unnidentified in [#64](https://github.com/Unnidentified/pathp/pull/64)
+* docs: let commit and PR title lengths vary naturally by @Unnidentified in [#63](https://github.com/Unnidentified/pathp/pull/63)
+* docs: use app and repo release headers by @Unnidentified in [#60](https://github.com/Unnidentified/pathp/pull/60)
+* fix: close runProcess pipes and wrap errors by @Unnidentified in [#59](https://github.com/Unnidentified/pathp/pull/59)
+* docs: match 2.2 screenshot framing in 2.3 by @Unnidentified in [#56](https://github.com/Unnidentified/pathp/pull/56)
+* chore: update pathp cask hashes for 2.3 by @Unnidentified in [#55](https://github.com/Unnidentified/pathp/pull/55)
+
+> Full Changelog: [2.3...2.4](https://github.com/Unnidentified/pathp/compare/2.3...2.4)
+
 ## 2.3
 
 #### app:
