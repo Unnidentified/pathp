@@ -1,6 +1,6 @@
 # Installing pathp
 
-pathp is a menu bar app with four tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; adbpush, which pushes local files to an Android device over `adb`; and byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.1`), which adds charge bypass and battery controls via its own menu bar battery pill. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
+pathp is a menu bar app with four tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; adbpush, which pushes local files to an Android device over `adb`; and byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.0`), which adds charge bypass and battery controls via its own menu bar battery pill. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
 
 ## What you need
 
@@ -41,8 +41,8 @@ brew install --cask Unnidentified/pathp/adbpull
 ## Install from the DMG
 
 1. Download the right installer from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
-   - Apple Silicon: `pathp-2.3-arm64.dmg`
-   - Intel: `pathp-2.3-intel.dmg`
+   - Apple Silicon: `pathp-2.4-arm64.dmg`
+   - Intel: `pathp-2.4-intel.dmg`
    - Checksums: `sha256sums.txt`
 2. Open the DMG and drag `pathp.app` into `/Applications`.
 

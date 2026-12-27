@@ -4,7 +4,7 @@ This is the technical tour: what the pieces are, how they talk to each other, an
 
 In one sentence: pathp ("path, paste": copy from a place, place in another) is one native macOS app (`com.gefaass.pathp`) with five isolated modules inside it (four on Intel), plus a sandboxed Finder extension (`com.gefaass.pathp.ext`). It is compiled directly with `swiftc` and `clang`. There is no Xcode project and there are no third-party runtime package managers.
 
-The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.1`), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
+The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.0`), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
 
 ## The pieces
 
@@ -24,7 +24,7 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 | `Sources/App/Modules/AdbPush/PushEngine.swift` | Push preflight checks (size, device free space, existing overwrites, filename scan), per-file `adb push` with exact cancel state, and reverse SHA-256 verification. |
 | `Sources/App/Modules/Byper/ByperModule.swift` | Isolated `arm64`-only wrapper around `ByperHostController` (with an `x86_64` stub reporting `Apple Silicon only`), standalone coexistence detection, and CLI-only admin setup. |
 | `Sources/App/Modules/Config/ConfigModule.swift` | The Config window (Modules selector with status notes, App icon: Auto, Dark, Light, plus Start on login), appearance observers, and Dock icon rendering. |
-| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.1` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
+| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.0` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
 | `scripts/sync-byper.sh` | Refreshes `Vendor/byper/` from a pinned upstream `Unnidentified/byper` tag via `git archive` and regenerates `Vendor/byper/UPSTREAM.json`. |
 | `Sources/Ext/FinderSync.swift` | The sandboxed Finder extension that implements the four right-click actions. |
 | `Sources/Ext/main.m` | The extension entry point. It just calls `NSExtensionMain`. |
@@ -62,7 +62,7 @@ One boundary is absolute: all `adb` work runs in the host app, under `Sources/Ap
 
 ## Updating vendored byper
 
-To bump the pinned `Unnidentified/byper` release (currently `3.3.1`, commit `a2d19635da76`):
+To bump the pinned `Unnidentified/byper` release (currently `3.3.0`, commit `8877ea709ce0`):
 
 ```bash
 ./scripts/sync-byper.sh <tag>

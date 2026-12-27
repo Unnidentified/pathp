@@ -8,7 +8,7 @@
 - **adbpull**: pulls folders or files from a connected Android device over `adb` with a Finder-style expandable list file explorer and optional SHA-256 verification (chunked on Android, sequential single-stream on destination).
 - **adbpush**: pushes local files or folders to a connected Android device over `adb` with free-space, overwrite, and filename checks, never deleting anything on the device, and optional SHA-256 verification.
 - **pathcop**: adds four Finder right-click actions (Copy Path, Copy Tree, Copy Contents, Copy Filename) across your startup disk, Desktop, and external drives (`/Volumes/`).
-- **byper** (Apple Silicon only): vendored from `Unnidentified/byper` (`3.3.1`), adding charge bypass, Low Power Mode, caffeinate conditions, slow charge, and battery telemetry with its own separate menu bar battery pill and popover.
+- **byper** (Apple Silicon only): vendored from `Unnidentified/byper` (`3.3.0`), adding charge bypass, Low Power Mode, caffeinate conditions, slow charge, and battery telemetry with its own separate menu bar battery pill and popover.
 
 `adbpull`, `adbpush`, `pathcop`, and `Config` open from pathp's menu bar dropdown (`Quit all` exits the app). `byper` appears in **Config > Modules** and uses its own separate battery pill on the menu bar (disabled as `Apple Silicon only` on Intel Macs). Each window includes its own quit button (`Quit adbpull` / `Quit adbpush` / `Quit pathcop`), and the power button inside `byper`'s popover disables only `byper`. The app icon switches automatically between Dark and Light mode, and the standalone `Config` window includes the `Auto` / `Dark` / `Light` toggle and `Start on login` option.
 
