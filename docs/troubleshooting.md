@@ -89,6 +89,13 @@ Some Android filenames are fine on the phone but illegal on Windows NTFS: paths 
 
 Click **Continue** if your destination filesystem accepts those names, as APFS and ext4 do. Click **Cancel** if you would rather rename the files on the phone first.
 
+## byper shows "standalone app running" or "CLI setup needed"
+
+- **`standalone app running`:** standalone `byper.app` is already open, so `pathp` skips creating a duplicate battery pill. Quit standalone `byper.app`, then toggle `byper` off and back on in **Config** to switch to the hosted pill.
+- **`CLI setup needed`:** `/usr/local/bin/byper` is missing or not SUID root (for example after `brew uninstall --cask byper`). Click an action inside `byper`'s popover (such as enabling bypass) to run the CLI-only installer (`pathp` never prompts during background polls and never modifies `/Applications/byper.app`).
+- **Bypass fails with "Not allowed to attach":** SIP's debug restriction is still enabled. Boot into Recovery, open Terminal, and run `csrutil enable --without debug`.
+- **`byper` is greyed out as "Apple Silicon only":** expected on Intel (`x86_64`) Macs, because `byper`'s charge bypass only supports Apple Silicon.
+
 ## SHA-256 verification reports missing, extra or mismatched files
 
 - **Mismatched:** a file changed or was corrupted during the transfer. Re-run the transfer into an empty destination folder.

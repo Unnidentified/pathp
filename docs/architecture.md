@@ -2,9 +2,9 @@
 
 This is the technical tour: what the pieces are, how they talk to each other, and why some of the odd-looking choices were made. If you just want to use or install the app, [install.md](install.md) is the page you want. If you are about to change code, read [handoff.md](handoff.md) first for the short rules, then come back here for the detail.
 
-In one sentence: pathp ("path, paste": copy from a place, place in another) is one native macOS app (`com.gefaass.pathp`) with four small modules inside it, plus a sandboxed Finder extension (`com.gefaass.pathp.ext`). It is compiled directly with `swiftc` and `clang`. There is no Xcode project and there are no third-party dependencies.
+In one sentence: pathp ("path, paste": copy from a place, place in another) is one native macOS app (`com.gefaass.pathp`) with five isolated modules inside it (four on Intel), plus a sandboxed Finder extension (`com.gefaass.pathp.ext`). It is compiled directly with `swiftc` and `clang`. There is no Xcode project and there are no third-party runtime package managers.
 
-The four modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; and Config, the settings window with the App icon control and Start on login. Each has its own window, and none of them reaches into the others.
+The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.1`), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
 
 ## The pieces
 
@@ -22,7 +22,10 @@ The four modules are adbpull, the pull-only Android transfer window; adbpush, th
 | `Sources/App/Modules/AdbPull/TransferEngine.swift` | Checks before copying (does the origin exist, how big is it, is there room, are the filenames NTFS-safe), then runs the pull without nesting folders. |
 | `Sources/App/Modules/AdbPush/AdbPushWindowController.swift` | The push-only adbpush window, overwrite and filename warnings, and `Quit adbpush`. |
 | `Sources/App/Modules/AdbPush/PushEngine.swift` | Push preflight checks (size, device free space, existing overwrites, filename scan), per-file `adb push` with exact cancel state, and reverse SHA-256 verification. |
-| `Sources/App/Modules/Config/ConfigModule.swift` | The Config window (Modules selector, App icon: Auto, Dark, Light, plus Start on login), appearance observers, and Dock icon rendering. |
+| `Sources/App/Modules/Byper/ByperModule.swift` | Isolated `arm64`-only wrapper around `ByperHostController` (with an `x86_64` stub reporting `Apple Silicon only`), standalone coexistence detection, and CLI-only admin setup. |
+| `Sources/App/Modules/Config/ConfigModule.swift` | The Config window (Modules selector with status notes, App icon: Auto, Dark, Light, plus Start on login), appearance observers, and Dock icon rendering. |
+| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.1` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
+| `scripts/sync-byper.sh` | Refreshes `Vendor/byper/` from a pinned upstream `Unnidentified/byper` tag via `git archive` and regenerates `Vendor/byper/UPSTREAM.json`. |
 | `Sources/Ext/FinderSync.swift` | The sandboxed Finder extension that implements the four right-click actions. |
 | `Sources/Ext/main.m` | The extension entry point. It just calls `NSExtensionMain`. |
 | `Resources/AppIcon*.icns` and `Resources/Assets.car` | The dark and light app icons, with a full-bleed Light, Dark and Tintable asset catalog. Dark is the default. See [icons.md](icons.md). |
@@ -49,11 +52,25 @@ The lifecycle rules are simple, and they are what make the two tools feel indepe
 - **Quit pathcop** disables and stops only the Finder extension and hides the pathcop window. adbpull and the app itself keep running. Reopening pathcop from the menu bar re-enables the extension.
 - **Quit adbpull** cancels any active transfer, after asking first if one is running, resets adbpull, and hides only its window. pathcop and the Finder extension are unaffected.
 - When every window is hidden, the app drops to accessory mode: no Dock icon, but the menu bar item and any background work stay alive.
-- **Config** (`Modules`) lets you enable or disable `adbpull`, `adbpush` and `pathcop` individually, persisted as `module.<id>.enabled` (all default to `true`). `Config` itself is always available. Disabling a module hides it from the menu bar, closes its window, cancels active work after asking, and stops its background activity without erasing its preferences. For `pathcop`, `enabled: false` is written into `prefs.json` and the extension stops watching volumes immediately without restarting Finder.
+- **Config** (`Modules`) lets you enable or disable `adbpull`, `adbpush`, `pathcop` and `byper` individually, persisted as `module.<id>.enabled` (all default to `true`). `Config` itself is always available. Disabling a module hides it from the menu bar, closes its window, cancels active work after asking, and stops its background activity without erasing its preferences. For `pathcop`, `enabled: false` is written into `prefs.json` and the extension stops watching volumes immediately without restarting Finder.
+- **byper** (`arm64` only) sets `hasOwnStatusItem = true` and `showInCoordinatorMenu = false`, so it stays out of pathp's dropdown menu and manages its own separate battery pill `NSStatusItem` and `.transient` popover. Disabling `byper` in `Config` (or clicking the power button inside its popover) saves `byp_resume_bypass_on_launch`, runs optional hold release, stops its `caffeinate` child, clears owned `SleepDisabled`, tears down timers/observers/hotkey/`napActivity`, releases `/tmp/byp_gui.<uid>.lock` and `.pid`, and removes only the battery pill while leaving `pathp` and all saved `com.gefaass.byper` preferences intact. `AppCoordinator` remains the sole owner of `NSApp.setActivationPolicy`. On `x86_64`, `ByperModule` compiles as an unsupported stub (`Apple Silicon only`).
+- If standalone `byper.app` is already running, `ByperModule` skips creating a duplicate battery pill and shows `standalone app running` in **Config**. When active, `ByperHostController` holds `/tmp/byp_gui.<uid>.lock` so `byper auto run` sees the hosted session and refuses to race it.
+- **AppIntents** is linked via `-Xlinker -weak_framework -Xlinker AppIntents` on `arm64` so macOS 11 and 12 still launch without `AppIntents.framework`. `build-split.sh` verifies both weak-linking and non-SUID `0755` permissions on every bundle executable.
+- **Quit all**, or `Cmd+Q`, checks whether any module has active work. If a pull or push is running, it asks before cancelling anything. On termination, `byper` runs its full cleanup (stopping `caffeinate`, clearing owned `SleepDisabled`, optional hold release, releasing the GUI lockfile). On an explicit quit, as opposed to logout or reboot, pathcop disables and stops the Finder extension.
 
-- **Quit all**, or `Cmd+Q`, checks whether any module has active work. If a pull or push is running, it asks before cancelling anything. On an explicit quit, as opposed to logout or reboot, pathcop disables and stops the Finder extension.
+One boundary is absolute: all `adb` work runs in the host app, under `Sources/App/Shared/Adb/`, `Sources/App/Modules/AdbPull/` and `Sources/App/Modules/AdbPush/`, and all `byper` code stays `arm64`-only under `Vendor/byper/` and `Sources/App/Modules/Byper/`. The sandboxed Finder extension never runs `adb` or `byper`.
 
-One boundary is absolute: all `adb` work runs in the host app, under `Sources/App/Shared/Adb/`, `Sources/App/Modules/AdbPull/` and `Sources/App/Modules/AdbPush/`. The sandboxed Finder extension never runs `adb`.
+## Updating vendored byper
+
+To bump the pinned `Unnidentified/byper` release (currently `3.3.1`, commit `a2d19635da76`):
+
+```bash
+./scripts/sync-byper.sh <tag>
+python3 scripts/check-style.py
+./build-split.sh
+```
+
+`BYPER_REPO_DIR=/path/to/byper` can be set for offline syncs. Keep `Vendor/byper/UPSTREAM.json` committed with the synced files. FiraCode fonts (`src/app/fonts/FiraCode-*.ttf`) are attributed to Nikita Prokopov (`https://github.com/tonsky/FiraCode`) in `Vendor/byper/THIRD_PARTY.md`.
 
 ## The adaptive app icon
 
