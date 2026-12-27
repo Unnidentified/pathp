@@ -17,6 +17,7 @@ jobs:
           bash -n build-split.sh
           bash -n release.sh
           bash -n scripts/render-cask.sh
+          bash -n scripts/sync-byper.sh
       - name: Style check
         run: python3 scripts/check-style.py
       - name: Unit tests
