@@ -18,6 +18,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
     }
 
     private func isPrimaryModuleEnabled(_ moduleId: String) -> Bool {
+        if let module = primaryModules.first(where: { $0.moduleId == moduleId }),
+           !module.isSupportedOnCurrentHost {
+            return false
+        }
         let key = enabledDefaultsKey(for: moduleId)
         if UserDefaults.standard.object(forKey: key) == nil {
             return true
@@ -27,12 +31,21 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
     func primaryModuleDescriptors() -> [ModuleDescriptor] {
         primaryModules.map {
-            ModuleDescriptor(id: $0.moduleId, title: $0.menuTitle, isEnabled: isPrimaryModuleEnabled($0.moduleId))
+            ModuleDescriptor(
+                id: $0.moduleId,
+                title: $0.menuTitle,
+                isEnabled: isPrimaryModuleEnabled($0.moduleId),
+                isSupported: $0.isSupportedOnCurrentHost,
+                statusNote: $0.statusNote
+            )
         }
     }
 
     func setPrimaryModule(_ id: String, enabled: Bool) -> Bool {
         guard let module = primaryModules.first(where: { $0.moduleId == id }) else {
+            return false
+        }
+        if enabled && !module.isSupportedOnCurrentHost {
             return false
         }
         let currentlyEnabled = isPrimaryModuleEnabled(id)
@@ -68,6 +81,11 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         }
         rebuildMenus()
         syncActivationPolicy()
+        for utility in utilityModules {
+            if let config = utility as? ConfigModule {
+                config.refreshModuleStates()
+            }
+        }
         return true
     }
 
@@ -76,9 +94,11 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         self.utilityModules = utilityModules
         self.defaultLaunchModuleId = defaultLaunchModuleId
         super.init()
-        for module in utilityModules {
-            if let hostAware = module as? ConfigModule {
+        for module in allModules {
+            if let hostAware = module as? ModuleToggleHostAware {
                 hostAware.toggleHost = self
+            } else if let config = module as? ConfigModule {
+                config.toggleHost = self
             }
         }
     }
@@ -154,7 +174,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
     private func populateModuleMenu(_ menu: NSMenu, quitKeyEquivalent: String) {
         menu.removeAllItems()
-        let enabledPrimary = primaryModules.filter { isPrimaryModuleEnabled($0.moduleId) }
+        let enabledPrimary = primaryModules.filter {
+            isPrimaryModuleEnabled($0.moduleId) && $0.showInCoordinatorMenu
+        }
         for module in enabledPrimary {
             let item = NSMenuItem(title: module.menuTitle, action: #selector(openModuleFromMenu(_:)), keyEquivalent: "")
             item.target = self
