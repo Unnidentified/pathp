@@ -138,6 +138,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
             defer: false
         )
         w.title = "adbpush"
+        // Intentional dark palette matching the Android transfer UI.
         w.appearance = NSAppearance(named: .darkAqua)
         w.delegate = self
         w.isReleasedWhenClosed = false
