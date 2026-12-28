@@ -157,6 +157,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
             defer: false
         )
         w.title = "adbpull"
+        // Intentional dark palette matching the Android transfer UI.
         w.appearance = NSAppearance(named: .darkAqua)
         w.delegate = self
         w.isReleasedWhenClosed = false

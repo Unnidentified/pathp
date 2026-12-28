@@ -22,6 +22,7 @@ The known limits of pathp, grouped by area. A few of these are deliberate trade-
 - **Direction safety:** `adbpull` never modifies or deletes anything on the Android device. `adbpush` writes only the files its preflight listed and you confirmed, never deletes anything on the phone, and does not offer **Preserve timestamps** because `adb push` has no `-a` flag.
 - **macOS `.DS_Store` files are skipped on push.** Other dotfiles (such as `.nomedia`) are pushed if present so Android MediaStore behavior stays predictable.
 - **Standalone cask:** `adbpush` is bundled inside `pathp` only (no separate standalone cask).
+- **Dark-only Android windows:** `adbpull`, `adbpush`, `RemoteBrowserSheet`, and coordinator quit/disable alerts intentionally lock `.darkAqua` regardless of system Light mode, matching `byper`'s dark glass popover. `Config`, `pathcop`, and the menu bar menu follow system appearance.
 
 ## byper module (Apple Silicon only)
 
