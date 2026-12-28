@@ -16,7 +16,7 @@ cask "adbpull" do
   desc "Pull folders and files from Android over adb with SHA-256 verification"
   homepage "https://github.com/Unnidentified/pathp"
 
-  depends_on macos: :big_sur
+  depends_on :macos
 
   app "pathp.app"
 
