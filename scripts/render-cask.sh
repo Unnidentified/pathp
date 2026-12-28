@@ -47,10 +47,10 @@ cask "pathp" do
   end
 
   name "pathp"
-  desc "Finder context menu utility (pathcop) bundled with adbpull Android transfer"
+  desc "Finder context menu (pathcop) with adbpull, adbpush, and arm64 byper"
   homepage "https://github.com/Unnidentified/pathp"
 
-  depends_on macos: :big_sur
+  depends_on :macos
 
   app "pathp.app"
 
@@ -68,7 +68,7 @@ cask "pathp" do
     To enable the Finder right-click menu:
       System Settings > General > Login Items & Extensions > Finder Extensions > pathp
 
-    For the bundled adbpull window, install Android Platform Tools if you do not have adb yet:
+    For the bundled adbpull and adbpush windows, install Android Platform Tools if you do not have adb yet:
       brew install --cask android-platform-tools
   EOS
 end
