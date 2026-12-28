@@ -32,6 +32,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     private weak var anchorButton: NSStatusBarButton?
     private var localMonitor: Any?
     private var globalMonitor: Any?
+    private var keyMonitor: Any?
     private var appDeactivateObserver: NSObjectProtocol?
     private var lastClosedByStatusItemAt: CFAbsoluteTime = 0
     private var lastClosedEventTimestamp: TimeInterval?
@@ -144,8 +145,13 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
 
         menuView.refreshAppearance()
         panel.orderFrontRegardless()
-        panel.makeKey()
-        panel.makeFirstResponder(menuView)
+        // Only take key status when no window in this app is already key, so
+        // open windows (adbpull, adbpush, Config) keep active traffic lights and
+        // default button styling while switching between menu bar items.
+        if !NSApp.isActive || NSApp.keyWindow == nil {
+            panel.makeKey()
+            panel.makeFirstResponder(menuView)
+        }
         installDismissMonitors()
     }
 
@@ -199,6 +205,13 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
             guard let self = self, self.panel.isVisible else { return }
             self.close()
         }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self, self.panel.isVisible else { return event }
+            if self.menuView.handleKeyDown(event) {
+                return nil
+            }
+            return event
+        }
         appDeactivateObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification,
             object: nil,
@@ -217,6 +230,10 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
         if let mon = globalMonitor {
             NSEvent.removeMonitor(mon)
             globalMonitor = nil
+        }
+        if let mon = keyMonitor {
+            NSEvent.removeMonitor(mon)
+            keyMonitor = nil
         }
         if let obs = appDeactivateObserver {
             NotificationCenter.default.removeObserver(obs)
@@ -417,30 +434,42 @@ private final class StatusMenuListView: NSView {
         action()
     }
 
-    override func keyDown(with event: NSEvent) {
+    @discardableResult
+    func handleKeyDown(_ event: NSEvent) -> Bool {
         let valid = selectableIndices()
         switch event.keyCode {
         case 53: // Escape
             onDismiss?()
+            return true
         case 125: // Down arrow
-            guard !valid.isEmpty else { return }
+            guard !valid.isEmpty else { return true }
             if let cur = highlightedIndex, let pos = valid.firstIndex(of: cur) {
                 setHighlightedIndex(valid[(pos + 1) % valid.count])
             } else {
                 setHighlightedIndex(valid[0])
             }
+            return true
         case 126: // Up arrow
-            guard !valid.isEmpty else { return }
+            guard !valid.isEmpty else { return true }
             if let cur = highlightedIndex, let pos = valid.firstIndex(of: cur) {
                 setHighlightedIndex(valid[(pos - 1 + valid.count) % valid.count])
             } else {
                 setHighlightedIndex(valid[valid.count - 1])
             }
+            return true
         case 36, 76, 49: // Return, Enter, Space
             if let cur = highlightedIndex {
                 triggerItem(at: cur)
+                return true
             }
+            return false
         default:
+            return false
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !handleKeyDown(event) {
             super.keyDown(with: event)
         }
     }
