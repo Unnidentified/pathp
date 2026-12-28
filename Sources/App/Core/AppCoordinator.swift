@@ -5,7 +5,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
     private let utilityModules: [AppModule]
     private let defaultLaunchModuleId: String
     private var statusItem: NSStatusItem?
-    private var statusMenu: NSMenu?
+    private var statusMenuPopover: StatusMenuPopover?
     private var appMainMenu: NSMenu?
     private var isShuttingDown = false
 
@@ -197,10 +197,34 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         menu.addItem(quitItem)
     }
 
-    private func rebuildMenus() {
-        if let menu = statusMenu {
-            populateModuleMenu(menu, quitKeyEquivalent: "")
+    private func statusMenuPopoverItems() -> [StatusMenuPopoverItem] {
+        var items: [StatusMenuPopoverItem] = []
+        let enabledPrimary = primaryModules.filter {
+            isPrimaryModuleEnabled($0.moduleId) && $0.showInCoordinatorMenu
         }
+        for module in enabledPrimary {
+            let id = module.moduleId
+            items.append(.action(module.menuTitle) { [weak self] in
+                self?.openModule(id: id)
+            })
+        }
+        if !enabledPrimary.isEmpty {
+            items.append(.separator)
+        }
+        for module in utilityModules {
+            let id = module.moduleId
+            items.append(.action(module.menuTitle) { [weak self] in
+                self?.openModule(id: id)
+            })
+        }
+        items.append(.action("Quit all") { [weak self] in
+            self?.quitAll()
+        })
+        return items
+    }
+
+    private func rebuildMenus() {
+        statusMenuPopover?.setItems(statusMenuPopoverItems())
         if let appMenu = appMainMenu {
             populateModuleMenu(appMenu, quitKeyEquivalent: "q")
         }
@@ -208,16 +232,23 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
     private func buildStatusBarMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let popover = StatusMenuPopover()
+        popover.setItems(statusMenuPopoverItems())
+        statusMenuPopover = popover
+
         if let btn = statusItem?.button {
             btn.image = loadMenuBarIcon()
             btn.image?.isTemplate = true
             btn.setAccessibilityLabel("pathp")
+            btn.target = self
+            btn.action = #selector(toggleStatusMenuPopover(_:))
+            btn.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
+    }
 
-        let menu = NSMenu()
-        populateModuleMenu(menu, quitKeyEquivalent: "")
-        self.statusMenu = menu
-        statusItem?.menu = menu
+    @objc private func toggleStatusMenuPopover(_ sender: AnyObject?) {
+        guard let btn = statusItem?.button, let popover = statusMenuPopover else { return }
+        popover.toggle(relativeTo: btn)
     }
 
     private func buildMainMenu() {
@@ -242,10 +273,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         NSApp.mainMenu = mainMenu
     }
 
-    @objc private func openModuleFromMenu(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else {
-            return
-        }
+    private func openModule(id: String) {
         if let primary = primaryModules.first(where: { $0.moduleId == id }) {
             guard isPrimaryModuleEnabled(id) else { return }
             primary.showWindow()
@@ -254,6 +282,13 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         if let utility = utilityModules.first(where: { $0.moduleId == id }) {
             utility.showWindow()
         }
+    }
+
+    @objc private func openModuleFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else {
+            return
+        }
+        openModule(id: id)
     }
 
     @objc private func quitAll() {
