@@ -1,0 +1,6 @@
+{
+  "repo": "surendrajat/cfwarpd",
+  "commit": "b9b4a0560c0b288210bda4b000291a0204152576",
+  "license": "MIT",
+  "notes": "Vendored cfwarpd daemon (usque MASQUE nativetun + AdGuard dnsproxy) with style sanitization for pathp check-style.py"
+}

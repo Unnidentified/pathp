@@ -1,5 +1,5 @@
 #!/bin/bash
-# Local unified pathp (pathcop + adbpull + adbpush + arm64 byper) build (macOS 11.0+). No Xcode required.
+# Local unified pathp (pathcop + adbpull + adbpush + dnsgate + arm64 byper) build (macOS 11.0+). No Xcode required.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -52,6 +52,22 @@ if [ "$ARCH" = "arm64" ]; then
   )
 fi
 
+
+GO_BIN=$(command -v go || echo /opt/homebrew/bin/go)
+if [ ! -x "$GO_BIN" ]; then
+  echo "ERROR: go toolchain required to build cfwarpd" >&2
+  exit 1
+fi
+GOARCH="arm64"
+[ "$ARCH" = "x86_64" ] && GOARCH="amd64"
+echo "==> cfwarpd daemon (darwin/${GOARCH})"
+(cd Vendor/cfwarpd && CGO_ENABLED=0 GOOS=darwin GOARCH="$GOARCH" "$GO_BIN" build -ldflags="-s -w" -o "../../build/cfwarpd" ./cmd/cfwarpd)
+
+echo "==> dnsgate daemon installer (${TARGET})"
+clang -target "$TARGET" -isysroot "$SDK" -O2 -Wall -Wextra \
+  Sources/App/Modules/DnsGate/dnsgate-daemon-installer.c \
+  -o build/dnsgate-daemon-installer
+
 echo "==> host app (${TARGET})"
 swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
   -o build/pathp \
@@ -63,8 +79,9 @@ swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
   Sources/App/Modules/AdbPush/*.swift \
   Sources/App/Modules/Byper/*.swift \
   Sources/App/Modules/Config/*.swift \
+  Sources/App/Modules/DnsGate/*.swift \
   ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
-  -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers \
+  -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security \
   ${EXTRA_FRAMEWORKS[@]+"${EXTRA_FRAMEWORKS[@]}"}
 
 echo "==> bundle"
@@ -79,6 +96,14 @@ cp Resources/AppIcon*.icns pathp.app/Contents/Resources/
 cp Resources/MenuBarIcon*.png pathp.app/Contents/Resources/
 cp Resources/Assets.car pathp.app/Contents/Resources/
 cp PkgInfo pathp.app/Contents/ 2>/dev/null || printf 'APPL????' > pathp.app/Contents/PkgInfo
+
+cp build/cfwarpd pathp.app/Contents/Resources/cfwarpd
+chmod 755 pathp.app/Contents/Resources/cfwarpd
+codesign -s - -f pathp.app/Contents/Resources/cfwarpd
+
+cp build/dnsgate-daemon-installer pathp.app/Contents/Resources/dnsgate-daemon-installer
+chmod 755 pathp.app/Contents/Resources/dnsgate-daemon-installer
+codesign -s - -f pathp.app/Contents/Resources/dnsgate-daemon-installer
 
 if [ "$ARCH" = "arm64" ]; then
   cp build/byper pathp.app/Contents/Resources/byper

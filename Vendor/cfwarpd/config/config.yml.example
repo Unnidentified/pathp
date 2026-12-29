@@ -1,0 +1,17 @@
+# cfwarpd config
+
+nextdns:
+  profile: abcdef            # NextDNS profile ID (my.nextdns.io)
+  # device: My Mac           # optional; defaults to the Mac's name
+
+dns:
+  mode: nextdns              # nextdns | cloudflare | custom | default
+  # custom: https://dns.google/dns-query    # only when mode: custom
+  # fallback: none           # on primary error: unset = Cloudflare DoH, none = fail closed
+  # tailscale: true          # resolve *.ts.net via Tailscale MagicDNS
+
+# interface: en0             # optional; defaults to the primary interface
+
+# split-tunnel: hosts that bypass the tunnel. IPs/CIDRs go direct; domains are pinned on resolve.
+excludes: []                 # e.g. [10.20.0.0/16, 1.2.3.4, figma.com]
+# exclude-file: split-direct.list    # merge a generated list (scripts/gen-split-direct.py)

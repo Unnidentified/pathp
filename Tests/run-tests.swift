@@ -615,6 +615,80 @@ func testProcessTrackerCancelRace() {
     expect(elapsed < 2.0, "cancel race test waited too long (\(elapsed)s), indicating missed terminate")
 }
 
+func testDnsGateLogic() {
+    expect(DnsGateLogic.normalizeProfileId("725ffc") == "725ffc", "plain profile ID failed")
+    expect(DnsGateLogic.normalizeProfileId("  https://apple.dns.nextdns.io/abc123/MacBook-Pro%231 ") == "abc123", "Apple URL profile extract failed")
+    expect(DnsGateLogic.normalizeProfileId("https://dns.nextdns.io/deadbeef") == "deadbeef", "DoH URL profile extract failed")
+    expect(DnsGateLogic.normalizeProfileId("ab") == nil, "too short ID should fail")
+    expect(DnsGateLogic.normalizeProfileId("bad/id?x=1") == "bad", "slash split normalized first component")
+    expect(DnsGateLogic.normalizeProfileId("bad$id") == nil, "special char ID should fail")
+
+    let repJSON = #"{"ok":true,"status":{"dns_mode":"nextdns","dns_upstream":"https://dns.nextdns.io/725ffc/Mac","dns_running":true,"listen":"127.0.0.1:53","tunnel_on":true,"tun_iface":"utun4","excludes":["1.1.1.1"]},"stats":{"uptime_sec":42,"reconnects":1,"asserts":3,"heals":0,"gw_changes":0,"last_assert_us":150,"dns_queries":12,"dns_cache_hits":4,"dns_cache_rate":0.33,"dns_fallbacks":0,"direct_pins":0,"direct_routes":1,"config_healthy":true}}"#
+    let rep = DnsGateLogic.parseDaemonReply(repJSON)
+    expect(rep?.ok == true && rep?.status?.tunnelOn == true && rep?.status?.tunIface == "utun4", "daemon status reply parse failed")
+    expect(rep?.stats?.dnsQueries == 12 && rep?.stats?.configHealthy == true, "daemon stats reply parse failed")
+
+    let st = DnsGateLogic.deriveWarpState(installState: .ready, status: rep?.status, trace: nil)
+    expect(st == .connected, "deriveWarpState connected failed")
+    let stMissing = DnsGateLogic.deriveWarpState(installState: .needsInstall, status: nil, trace: nil)
+    expect(stMissing == .disconnected, "deriveWarpState needsInstall failed")
+
+    let cfg = DnsGateLogic.buildInitialConfigYml(profileId: "725ffc", dnsMode: .nextdns)
+    expect(cfg.contains("profile: 725ffc") && cfg.contains("mode: nextdns") && !cfg.contains("device:"), "initial config.yml failed")
+
+    let cfgWithDevice = DnsGateLogic.buildInitialConfigYml(profileId: "725ffc", deviceName: "Mac: Lab's", dnsMode: .nextdns)
+    expect(cfgWithDevice.contains("device: 'Mac: Lab''s'"), "initial config.yml device YAML quoting failed: \(cfgWithDevice)")
+
+    expect(DnsGateLogic.normalizeDeviceName("  MacBook Pro  ") == "MacBook Pro", "device name trim failed")
+    expect(DnsGateLogic.normalizeDeviceName("   \n ") == "", "blank device name should return empty string")
+    expect(DnsGateLogic.normalizeDeviceName(String(repeating: "a", count: 65)) == nil, "overlong device name should fail")
+    expect(DnsGateLogic.normalizeDeviceName("bad\u{0007}name") == nil, "control char device name should fail")
+    expect(DnsGateLogic.effectiveDeviceName(custom: "", computerName: "macbookpro") == "macbookpro", "blank device fallback failed")
+    expect(DnsGateLogic.effectiveDeviceName(custom: "Desk", computerName: "macbookpro") == "Desk", "custom device override failed")
+    expect(DnsGateLogic.nextDnsUpstreamURL(profileId: "725ffc", deviceName: "MacBook Pro #1") == "https://dns.nextdns.io/725ffc/MacBook%20Pro%20%231", "upstream URL escaping failed")
+    expect(DnsGateLogic.nextDnsDoHJsonURL(profileId: "725ffc", deviceName: "MacBook Pro #1") == "https://dns.nextdns.io/725ffc/MacBook%20Pro%20%231?name=doubleclick.net&type=A", "DoH JSON URL escaping failed")
+
+    let dp = DnsGateLogic.buildLaunchDaemonPlist(configPath: "/Users/test/.config/cfwarp/config.yml", logPath: "/Users/test/.config/cfwarp/logs/dnsgate.log", startupLogPath: "/Users/test/.config/cfwarp/logs/dnsgate.startup.log")
+    expect(dp.contains("com.gefaass.pathp.dnsgate") && dp.contains("/var/run/pathp-dnsgate.sock"), "launch daemon plist failed")
+
+    let trace = DnsGateLogic.parseCloudflareTrace("fl=40f372\nip=2a09:bac1::1\ncolo=MAD\nwarp=on\ngateway=off\n")
+    expect(trace?.isWarpOn == true && trace?.colo == "MAD" && trace?.ip == "2a09:bac1::1", "CF trace parse failed")
+
+    let nd = DnsGateLogic.parseNextDnsTestJSON(#"{"status":"ok","protocol":"DOH","profile":"fp7e0f","server":"anexia-mad-1","clientName":"apple-profile","deviceName":"MacBook-Pro#1"}"#)
+    expect(nd?.isNextDnsActive == true && nd?.hasRecognizedProfile == true && nd?.server == "anexia-mad-1", "NextDNS test parse failed")
+
+    let ndOff = DnsGateLogic.parseNextDnsTestJSON(#"{"status":"unconfigured","resolver":"188.114.106.62","server":"zepto-mad-1"}"#)
+    expect(ndOff?.isNextDnsActive == false && ndOff?.hasRecognizedProfile == false, "NextDNS unconfigured parse failed")
+
+    let dohBlocked = DnsGateLogic.parseDoHJson(#"{"Status":0,"Answer":[{"data":"45.32.235.161"}],"Additional":[{"data":"; EDE: 17 (Filtered): (Blocked by NextDNS: blacklist)"}]}"#)
+    expect(dohBlocked?.filteredByNextDns == true && dohBlocked?.answers == ["45.32.235.161"], "DoH blocked parse failed")
+
+    let spRaw = """
+    Configuration Profiles:
+
+        NextDNS (725ffc):
+
+              Identifier: io.nextdns.725ffc.profile
+              Payload Data: {
+        DNSSettings = {
+            DNSProtocol = HTTPS;
+            ServerURL = "https://apple.dns.nextdns.io/725ffc/MacBook-Pro%231";
+        };
+        ProhibitDisablement = 1;
+    }
+    """
+    let installed = DnsGateLogic.parseInstalledNextDnsProfile(spRaw)
+    expect(installed?.profileId == "725ffc" && installed?.prohibitDisablement == true, "installed profile parse failed: \(String(describing: installed))")
+
+    let curlRaw = "{\"status\":\"ok\"}\n__PATHP_TIMING__ dns=0.025 conn=0.040 ttfb=0.080 total=0.082 code=200\n"
+    let parsedCurl = DnsGateLogic.parseCurlTimingOutput(curlRaw)
+    expect(parsedCurl.body == "{\"status\":\"ok\"}" && parsedCurl.timing.httpCode == 200, "curl timing parse failed")
+    expect(abs((parsedCurl.timing.totalMs ?? 0) - 82.0) < 0.01, "curl timing ms mismatch")
+
+    let plist = DnsGateLogic.buildMobileConfigPlist(profileId: "abc123", deviceName: "My Mac", prohibitDisablement: false)
+    expect(plist.contains("https://apple.dns.nextdns.io/abc123/My%20Mac") && plist.contains("<false/>"), "mobileconfig plist failed")
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -631,6 +705,7 @@ enum TestRunner {
         testRunProcessDoesNotLeakFileDescriptors()
         testRemotePathKindSurfacesErrors()
         testProcessTrackerCancelRace()
+        testDnsGateLogic()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)

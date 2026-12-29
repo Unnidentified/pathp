@@ -1,5 +1,5 @@
 #!/bin/bash
-# Split-arch builds for pathp (pathcop + adbpull + adbpush + arm64 byper).
+# Split-arch builds for pathp (pathcop + adbpull + adbpush + dnsgate + arm64 byper).
 # arm64 floor 11.0 = first macOS on Apple Silicon. x86_64 floor 11.0 =
 # Big Sur runs Intel Macs back to 2013, and 11.0 is the lowest version
 # with SF Symbols and UniformTypeIdentifiers.
@@ -24,7 +24,8 @@ build_one() {
     "build-${ARCH}/src/Modules/AdbPull" \
     "build-${ARCH}/src/Modules/AdbPush" \
     "build-${ARCH}/src/Modules/Byper" \
-    "build-${ARCH}/src/Modules/Config"
+    "build-${ARCH}/src/Modules/Config" \
+    "build-${ARCH}/src/Modules/DnsGate"
   cp Sources/App/Core/*.swift "build-${ARCH}/src/Core/"
   cp Sources/App/Shared/Adb/*.swift "build-${ARCH}/src/Shared/Adb/"
   cp Sources/App/Modules/Pathcop/*.swift "build-${ARCH}/src/Modules/Pathcop/"
@@ -32,6 +33,7 @@ build_one() {
   cp Sources/App/Modules/AdbPush/*.swift "build-${ARCH}/src/Modules/AdbPush/"
   cp Sources/App/Modules/Byper/*.swift "build-${ARCH}/src/Modules/Byper/"
   cp Sources/App/Modules/Config/*.swift "build-${ARCH}/src/Modules/Config/"
+  cp Sources/App/Modules/DnsGate/*.swift "build-${ARCH}/src/Modules/DnsGate/"
 
   swiftc -target "$TARGET" -sdk "$SDK" -O -parse-as-library -module-name pathpExtension \
     -emit-object -o "build-${ARCH}/FinderSync.o" \
@@ -78,6 +80,22 @@ build_one() {
     )
   fi
 
+
+  GO_BIN=$(command -v go || echo /opt/homebrew/bin/go)
+  if [ ! -x "$GO_BIN" ]; then
+    echo "ERROR: go toolchain required to build cfwarpd" >&2
+    exit 1
+  fi
+  GOARCH="arm64"
+  [ "$ARCH" = "x86_64" ] && GOARCH="amd64"
+  echo "==> cfwarpd daemon (darwin/${GOARCH})"
+  (cd Vendor/cfwarpd && CGO_ENABLED=0 GOOS=darwin GOARCH="$GOARCH" "$GO_BIN" build -ldflags="-s -w" -o "../../build-${ARCH}/cfwarpd" ./cmd/cfwarpd)
+
+  echo "==> dnsgate daemon installer (${TARGET})"
+  clang -target "$TARGET" -isysroot "$SDK" -O2 -Wall -Wextra \
+    Sources/App/Modules/DnsGate/dnsgate-daemon-installer.c \
+    -o "build-${ARCH}/dnsgate-daemon-installer"
+
   swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
     -o "build-${ARCH}/pathp" \
     "build-${ARCH}/src/main.swift" \
@@ -88,8 +106,9 @@ build_one() {
     "build-${ARCH}/src/Modules/AdbPush/"*.swift \
     "build-${ARCH}/src/Modules/Byper/"*.swift \
     "build-${ARCH}/src/Modules/Config/"*.swift \
+    "build-${ARCH}/src/Modules/DnsGate/"*.swift \
     ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
-    -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers \
+    -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security \
     ${EXTRA_FRAMEWORKS[@]+"${EXTRA_FRAMEWORKS[@]}"}
 
   mkdir -p "${OUT}/Contents/MacOS"
@@ -104,6 +123,14 @@ build_one() {
   cp Resources/MenuBarIcon*.png "${OUT}/Contents/Resources/"
   cp Resources/Assets.car "${OUT}/Contents/Resources/"
   printf 'APPL????' > "${OUT}/Contents/PkgInfo"
+
+  cp "build-${ARCH}/cfwarpd" "${OUT}/Contents/Resources/cfwarpd"
+  chmod 755 "${OUT}/Contents/Resources/cfwarpd"
+  codesign -s - -f "${OUT}/Contents/Resources/cfwarpd"
+
+  cp "build-${ARCH}/dnsgate-daemon-installer" "${OUT}/Contents/Resources/dnsgate-daemon-installer"
+  chmod 755 "${OUT}/Contents/Resources/dnsgate-daemon-installer"
+  codesign -s - -f "${OUT}/Contents/Resources/dnsgate-daemon-installer"
 
   if [ "$ARCH" = "arm64" ]; then
     cp "build-${ARCH}/byper" "${OUT}/Contents/Resources/byper"
