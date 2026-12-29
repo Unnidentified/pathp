@@ -81,10 +81,12 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
             if !isRunning {
                 refreshDevices()
             }
+            onWindowStateChanged?()
             return
         }
         buildWindow()
         refreshDevices()
+        onWindowStateChanged?()
     }
 
     func disableModule() {
@@ -512,6 +514,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
 
         isRunning = true
         tracker.reset()
+        onWindowStateChanged?()
         updateControls()
         showProgress(fraction: nil)
         setStatus("Scanning origin, free space, and existing files...", isError: false)
@@ -670,5 +673,6 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         progressBar.isHidden = true
         setStatus(message, isError: isError)
         updateControls()
+        onWindowStateChanged?()
     }
 }

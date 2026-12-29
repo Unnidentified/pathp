@@ -49,11 +49,32 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     private var isManualProbeInFlight = false
     private var probeFeedbackResetWorkItem: DispatchWorkItem?
     private var latestSample: DnsGateSample?
+    private var isDaemonActive = false
     private var installedProfile: InstalledNextDnsProfile?
     private let detectedComputerName = DnsGateProbeService.localComputerName()
 
     var isWindowVisible: Bool {
         window?.isVisible == true
+    }
+
+    var isModuleRunning: Bool {
+        isWindowVisible || isDaemonActive
+    }
+
+    private static func isDaemonRoutingActive(_ status: CfWarpDaemonStatus?) -> Bool {
+        guard let s = status else { return false }
+        return s.tunnelOn || (s.dnsRunning && s.dnsMode != NextDnsProbeMode.systemDefault.rawValue)
+    }
+
+    private func refreshDaemonRunningState() {
+        service.fetchDaemonStatus { [weak self] status in
+            guard let self = self else { return }
+            let active = Self.isDaemonRoutingActive(status)
+            if active != self.isDaemonActive {
+                self.isDaemonActive = active
+                self.onWindowStateChanged?()
+            }
+        }
     }
 
     func start() {
@@ -65,6 +86,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             DnsGatePrefKey.autoPoll: true,
             DnsGatePrefKey.pollIntervalSec: 2
         ])
+        refreshDaemonRunningState()
     }
 
     func showWindow() {
@@ -84,6 +106,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             checkDaemonOnOpenIfNeeded()
             syncPollTimer()
             triggerProbe()
+            onWindowStateChanged?()
             return
         }
         buildWindow()
@@ -93,12 +116,34 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         checkDaemonOnOpenIfNeeded()
         syncPollTimer()
         triggerProbe()
+        onWindowStateChanged?()
+    }
+
+    func enableModule() {
+        refreshDaemonRunningState()
     }
 
     func disableModule() {
+        stopDaemonAndHideWindow()
+    }
+
+    private func stopDaemonAndHideWindow() {
         stopPollingAndCancel()
+        isDaemonActive = false
+        warpToggle?.state = .off
+        nextDnsToggle?.state = .off
+        dnsUpstreamPopup?.isEnabled = false
+        UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
         window?.orderOut(nil)
         onWindowStateChanged?()
+        service.stopTunnelAndResetDns { [weak self] status in
+            guard let self = self else { return }
+            let stillActive = Self.isDaemonRoutingActive(status)
+            if stillActive != self.isDaemonActive {
+                self.isDaemonActive = stillActive
+                self.onWindowStateChanged?()
+            }
+        }
     }
 
     func stopForAppTermination(isSystemShutdown: Bool) {
@@ -724,6 +769,12 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         }
         dnsDot?.layer?.backgroundColor = dnsColor.cgColor
 
+        let daemonActiveNow = Self.isDaemonRoutingActive(s.daemonStatus)
+        if daemonActiveNow != isDaemonActive {
+            isDaemonActive = daemonActiveNow
+            onWindowStateChanged?()
+        }
+
         // Tooltips for live probe telemetry and any daemon errors
         let cfPart: String
         if let trace = s.cfTrace {
@@ -950,9 +1001,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     }
 
     @objc private func quitModuleOnly() {
-        stopPollingAndCancel()
-        window?.orderOut(nil)
-        onWindowStateChanged?()
+        stopDaemonAndHideWindow()
     }
 
     @objc private func setupDaemonClicked() {
@@ -978,7 +1027,13 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             guard let self = self else { return }
             self.isRunningAction = false
             self.setControlsEnabled(true)
-            if case .failure(let err) = result {
+            if case .success(let rep) = result, let st = rep.status {
+                let active = Self.isDaemonRoutingActive(st)
+                if active != self.isDaemonActive {
+                    self.isDaemonActive = active
+                    self.onWindowStateChanged?()
+                }
+            } else if case .failure(let err) = result {
                 sender.state = turnOn ? .off : .on
                 self.presentActionError(title: "WARP Toggle Failed", message: err.localizedDescription)
             }
@@ -1086,7 +1141,13 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             guard let self = self else { return }
             self.isRunningAction = false
             self.setControlsEnabled(true)
-            if case .failure(let err) = result {
+            if case .success(let rep) = result, let st = rep.status {
+                let active = Self.isDaemonRoutingActive(st)
+                if active != self.isDaemonActive {
+                    self.isDaemonActive = active
+                    self.onWindowStateChanged?()
+                }
+            } else if case .failure(let err) = result {
                 self.presentActionError(title: "DNS Switch Failed", message: err.localizedDescription)
             }
             self.triggerProbe()

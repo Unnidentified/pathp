@@ -98,10 +98,12 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
             if !isRunning {
                 refreshDevices()
             }
+            onWindowStateChanged?()
             return
         }
         buildWindow()
         refreshDevices()
+        onWindowStateChanged?()
     }
 
     func disableModule() {
@@ -544,6 +546,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
 
         isRunning = true
         tracker.reset()
+        onWindowStateChanged?()
         updateControls()
         showProgress(fraction: nil)
         setStatus("Scanning source and checking free space...", isError: false)
@@ -672,5 +675,6 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         progressBar.isHidden = true
         setStatus(message, isError: isError)
         updateControls()
+        onWindowStateChanged?()
     }
 }
