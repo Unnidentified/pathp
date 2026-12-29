@@ -1,7 +1,7 @@
 {
   "repo": "Unnidentified/byper",
   "tag": "3.3.2-rc.3",
-  "commit": "4ed855a9a8f0eea794ba473ca53bb1432fb1009b",
+  "commit": "f245f498c87b2ae356e40e7822545dfb6e2b0e37",
   "files": {
     "LICENSE": "e4b77d958c219f36b7454c91b22ca705c7fe52d6b79d57807d5b26470d214db7",
     "THIRD_PARTY.md": "12ea9005ac7ba67225a42f559cbdd03d0375af1c14aad0f02e664d4351a7f9cb",
@@ -9,10 +9,10 @@
     "src/app/BatteryDropdownView.swift": "9e0c7f1af4a9d84c020be6c2425698bcc4309c88ba74a8048ba74382df8b0fc8",
     "src/app/BatteryMonitor.swift": "accffebadce751cda316cd99e8bee1db9fde1a232d895c2feb4a34d3036d6847",
     "src/app/BatteryPillIcon.swift": "bac456dfd879b2bc824db396c1c9c5ccc2301ed8631dec25fb1fc920a06e22e0",
-    "src/app/ByperHostController.swift": "029101c5a38a5ef50019ae2fb1206d2d967630d1e0eb6015f987759665b0de63",
+    "src/app/ByperHostController.swift": "f95c0a9822ececed34a729219210d3a2037bf38075c911b32b8c4a3e2419d549",
     "src/app/ByperIntents.swift": "8d911c0d9d4e023e4f4aa2cf194da46ce80f8151a0ad4ecf6cf07c98ec7dd776",
     "src/app/CLIEngineBridge.swift": "738f9189043d269ddb257a186d804ce65d5763e927fe13a84b271c7417beee58",
-    "src/app/GlassPopover.swift": "654910efb63030bfedf9bd0d437a21a6d95609332d2fcf14782267f75772507a",
+    "src/app/GlassPopover.swift": "c0c78853b580eecf89a12f06a5acb7000ba7c3368e1058c48c01d430a9ab6775",
     "src/app/PopoverTuning+Depth.swift": "d589bd899c1758e36f7210513b8ba828c79e13827b05a695f1596091e1455fae",
     "src/app/PopoverTuning+Outline.swift": "a25f44188ba9e52f72d1fe107cd0f436b5df0ed4ec260e29d8544497093cc71e",
     "src/app/PopoverTuning+TopBar.swift": "1fd6e00605cf6f4b97d930e8b173549ad752eb0d1b478922d3b2fbc16c3d2546",
