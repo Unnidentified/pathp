@@ -1,6 +1,6 @@
 # Installing pathp
 
-pathp is a menu bar app with four tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; adbpush, which pushes local files to an Android device over `adb`; and byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.0`), which adds charge bypass and battery controls via its own menu bar battery pill. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
+pathp is a menu bar app with five tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; adbpush, which pushes local files to an Android device over `adb`; dnsgate, which controls an embedded Cloudflare WARP MASQUE (`usque`) tunnel and encrypted DoH resolver (`NextDNS` or `1.1.1.1`); and byper (Apple Silicon only), which adds charge bypass and battery controls via its own menu bar battery pill. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
 
 ## What you need
 
@@ -8,6 +8,7 @@ pathp is a menu bar app with four tools: pathcop, which adds copy actions to Fin
 - Apple Silicon (`arm64`) or Intel (`x86_64`). Note that the `byper` module is Apple Silicon only; Intel builds show it disabled as `Apple Silicon only` and ship without `byper` (~10 MB Intel vs ~13 MB Apple Silicon).
 - For adbpull and adbpush only: `adb` installed on the Mac, and an Android device with USB debugging enabled. pathcop does not need either.
 - For `byper` charge bypass on Apple Silicon: SIP's debug restriction relaxed (`csrutil enable --without debug` in Recovery) and `/usr/local/bin/byper` installed `root:wheel` with mode `4755` (pathp prompts via a CLI-only installer only on explicit bypass/control actions, never during background polls).
+- For `dnsgate`: one-time Touch ID or administrator approval to install its `/Library/LaunchDaemons/com.gefaass.pathp.dnsgate.plist` daemon (`cfwarpd` at `/usr/local/libexec/pathp-dnsgate`). After installation, toggling WARP and DNS requires no further prompts.
 
 ## Install with Homebrew
 
@@ -60,11 +61,11 @@ One manual step remains. Enable the right-click menu in **System Settings > Gene
 
 ## Using the menu bar icon
 
-The menu bar menu has `adbpull`, `adbpush`, `pathcop`, `Config` and `Quit all`.
+The menu bar menu has `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `Config` and `Quit all`.
 
-Closing a window only hides that window. The other tools keep working, and an Android pull or push already running keeps going in the background. To stop one tool, use **Quit adbpull**, **Quit adbpush** or **Quit pathcop** inside its window. **Quit all**, or `Cmd+Q`, quits the whole app.
+Closing a window only hides that window. The other tools keep working, and an Android pull or push already running keeps going in the background. To stop one tool, use **Quit adbpull**, **Quit adbpush**, **Quit pathcop** or **Quit module** inside its window. **Quit all**, or `Cmd+Q`, quits the whole app.
 
-Config is where the **Modules** selector (`adbpull`, `adbpush`, `pathcop`, `byper`), the App icon setting (Auto, Dark or Light) and Start on login live. Every supported module is enabled by default; unchecking one removes its menu bar entry or battery pill, closes its window/popover and stops its background work immediately without resetting its saved paths or preferences (`com.gefaass.byper` stays intact for `byper`). Opening pathp.app itself shows Config. Starting on login does not pop a window open, it just puts the icon in the menu bar.
+Config is where the **Modules** selector (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `byper`), the App icon setting (Auto, Dark or Light) and Start on login live. Every supported module is enabled by default; unchecking one removes its menu bar entry or battery pill, closes its window/popover and stops its background work immediately without resetting its saved paths or preferences (`com.gefaass.byper` stays intact for `byper`). Opening pathp.app itself shows Config. Starting on login does not pop a window open, it just puts the icon in the menu bar.
 
 If standalone `/Applications/byper.app` is already running on Apple Silicon, `pathp` detects it, skips creating a duplicate battery pill, and shows `standalone app running` next to `byper` in **Config**. Do not run both GUIs at once. Note that `brew uninstall --cask byper` removes `/usr/local/bin/byper` (which the hosted module shares), while `pathp`'s CLI-only installer never touches `/Applications/byper.app`.
 
@@ -72,7 +73,7 @@ In both Android windows, the file browser has its own Refresh button. **Maintain
 
 ## Build from source
 
-You need the Xcode Command Line Tools (`xcode-select --install`). No full Xcode project is needed.
+You need the Xcode Command Line Tools (`xcode-select --install`) and Go 1.26 or newer (`brew install go`, matching `Vendor/cfwarpd/go.mod`). No full Xcode project is needed.
 
 For the two release bundles, Apple Silicon and Intel, both targeting macOS 11.0 or newer (building `arm64` requires the macOS 26+ SDK for `byper`'s Liquid Glass popover; `x86_64` builds cleanly on macOS 15+):
 

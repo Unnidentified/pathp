@@ -9,12 +9,13 @@ pathp ("path, paste": copy from a place, place in another) is a small native mac
 - **adbpull** (`Sources/App/Modules/AdbPull/`) pulls files and folders from a connected Android device over `adb`. It has a Finder-style browser, checks free space and NTFS-unfriendly filenames before copying, and can verify the copy with SHA-256.
 - **adbpush** (`Sources/App/Modules/AdbPush/`) pushes local files and folders to a connected Android device over `adb`. It checks device free space, warns before overwriting existing files, never deletes anything on the phone, reports exact state on cancel, and can verify the copy with SHA-256.
 - **pathcop** adds Copy Path, Copy Tree, Copy Contents and Copy Filename to Finder's right-click menu. It is a sandboxed Finder Sync extension (`Sources/App/Modules/Pathcop/` for the settings window, `Sources/Ext/` for the extension itself).
-- **Config** (`Sources/App/Modules/Config/`) is the small settings window: Modules selector (`adbpull`, `adbpush`, `pathcop`, `byper`), App icon (Auto, Dark or Light) and Start on login. It also keeps the Dock icon looking right in dark mode.
-- **byper** (`Sources/App/Modules/Byper/`, Apple Silicon only) hosts the vendored `Unnidentified/byper` `3.3.0` module (`Vendor/byper/`) with its own separate battery pill and popover. Intel builds compile a disabled `Apple Silicon only` placeholder stub.
+- **dnsgate** (`Sources/App/Modules/DnsGate/`, `Vendor/cfwarpd/`) embeds the Go `cfwarpd` LaunchDaemon (`usque` MASQUE `utun` tunnel plus `dnsproxy` local DoH on `127.0.0.1:53`), paired with NextDNS profile/device config, live Cloudflare trace and NextDNS probing, and a `Details` status/log sheet.
+- **Config** (`Sources/App/Modules/Config/`) is the small settings window: Modules selector (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `byper`), App icon (Auto, Dark or Light) and Start on login. It also keeps the Dock icon looking right in dark mode.
+- **byper** (`Sources/App/Modules/Byper/`, Apple Silicon only) hosts the vendored `Unnidentified/byper` module (`Vendor/byper/`, `3.3.2-rc.2` in pre-releases, `3.3.0` in `2.4`) with its own separate battery pill and popover. Intel builds compile a disabled `Apple Silicon only` placeholder stub.
 
-The menu bar menu is `adbpull`, `adbpush`, `pathcop`, a separator, `Config`, then `Quit all` (`byper` stays out of the dropdown and uses its own battery pill). Each tool has its own window, and closing one window does not stop the other tools. Shared `adb` helpers (device detection, remote browser, hashing, pure logic) live in `Sources/App/Shared/Adb/`.
+The menu bar menu is `adbpull`, `adbpush`, `pathcop`, `dnsgate`, a separator, `Config`, then `Quit all` (`byper` stays out of the dropdown and uses its own battery pill). Passing `--module <id>` (or `PATHP_MODULE=<id>`) opens a specific module directly on launch for local testing. Each tool has its own window, and closing one window does not stop the other tools. Shared `adb` helpers (device detection, remote browser, hashing, pure logic) live in `Sources/App/Shared/Adb/`.
 
-The app is built directly with `swiftc` and `clang`. There is no Xcode project and there are no third-party dependencies. The bundle identifiers are `com.gefaass.pathp` for the app and `com.gefaass.pathp.ext` for the Finder extension.
+The app is built directly with `swiftc`, `clang`, and `go` (for `Vendor/cfwarpd`). There is no Xcode project and there are no third-party runtime package managers. The bundle identifiers are `com.gefaass.pathp` for the app and `com.gefaass.pathp.ext` for the Finder extension.
 
 ## Where things stand
 
@@ -43,12 +44,12 @@ These are the ones that protect users or keep the app working. Please do not rel
 **Compatibility**
 
 - Keep macOS 11.0 compatibility in `build.sh`, `build-split.sh`, `release.sh` and both `Info.plist` files. Gate newer APIs with `#available`.
-- Keep the pure `adb` logic (parsing, `df -k` parsing, NTFS scanning, pull planning, overwrite diffing, cancel reporting, manifest comparison) in `Sources/App/Shared/Adb/CoreLogic.swift`, covered by `Tests/run-tests.swift`.
+- Keep the pure `adb` logic in `Sources/App/Shared/Adb/CoreLogic.swift` and pure `dnsgate` logic in `Sources/App/Modules/DnsGate/DnsGateLogic.swift`, both covered by `Tests/run-tests.swift`.
 
 **How changes land**
 
 - Follow [CONTRIBUTING.md](../CONTRIBUTING.md): conventional commits with naturally varying title lengths, some short and some longer, as long as the ` (#N)` stays visible in GitHub lists, squash merge, no em dashes, en dashes or emoji anywhere.
-- For every release, bump `CFBundleShortVersionString`, `CFBundleVersion`, `release.sh` and `Casks/pathp.rb` together, and write the changelog entry in the release description template (balanced 2- or 3-column visual rows with no solo image row, and verbatim carry-over when graduating from an `rc`). See [releasing.md](releasing.md).
+- For every stable release, bump `CFBundleShortVersionString`, `CFBundleVersion`, `release.sh` and `Casks/pathp.rb` together, and write the changelog entry in the release description template (balanced 2- or 3-column visual rows with no solo image row, cumulative `-rc` notes, and verbatim carry-over when graduating from `rc`). See [releasing.md](releasing.md).
 - Keep the numbering and naming conventions: versions are plain dotted numbers with no `v` prefix in tags, titles, headings and filenames, `CFBundleVersion` is an integer that only goes up, and release asset filenames are lowercase, `sha256sums.txt` included, never `SHA256SUMS.txt`.
 
 ## Releasing, in short

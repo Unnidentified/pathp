@@ -14,7 +14,7 @@ If macOS still blocks it, delete the copy in `/Applications`, drag a fresh copy 
 
 ## A module is missing from the menu bar
 
-Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** list. Unchecking `adbpull`, `adbpush` or `pathcop` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). Check the box again to restore it with all saved paths and preferences intact.
+Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** list. Unchecking `adbpull`, `adbpush`, `pathcop` or `dnsgate` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). Check the box again to restore it with all saved paths and preferences intact.
 
 ## The right-click menu does not show up
 
@@ -95,6 +95,12 @@ Click **Continue** if your destination filesystem accepts those names, as APFS a
 - **`CLI setup needed`:** `/usr/local/bin/byper` is missing or not SUID root (for example after `brew uninstall --cask byper`). Click an action inside `byper`'s popover (such as enabling bypass) to run the CLI-only installer (`pathp` never prompts during background polls and never modifies `/Applications/byper.app`).
 - **Bypass fails with "Not allowed to attach":** SIP's debug restriction is still enabled. Boot into Recovery, open Terminal, and run `csrutil enable --without debug`.
 - **`byper` is greyed out as "Apple Silicon only":** expected on Intel (`x86_64`) Macs, because `byper`'s charge bypass only supports Apple Silicon.
+
+## dnsgate says daemon missing, stopped, or tunnel fails
+
+- **First-time setup or after an update:** Click **Setup** in the bottom-left corner (or choose **Setup / update daemon...** from the WARP selector) and approve the Touch ID or password prompt to install or update `/usr/local/libexec/pathp-dnsgate`.
+- **Inspect live state and logs:** Click **Details** to inspect the Cloudflare trace, NextDNS/DoH probe result, and daemon counters, then click **Open Log** to open `~/.config/cfwarp/logs/dnsgate.log`.
+- **Tunnel conflict with official WARP:** Installing `dnsgate` unloads `com.cloudflare.1dot1dot1dot1.macos.warp.daemon` if active. Use the **Uninstall daemon...** item in the WARP selector if you want to remove `/Library/LaunchDaemons/com.gefaass.pathp.dnsgate.plist` and restore your previous network DNS settings.
 
 ## SHA-256 verification reports missing, extra or mismatched files
 
