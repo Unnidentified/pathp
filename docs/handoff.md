@@ -51,6 +51,7 @@ These are the ones that protect users or keep the app working. Please do not rel
 **How changes land**
 
 - Follow [CONTRIBUTING.md](../CONTRIBUTING.md): conventional commits with naturally varying title lengths, some short and some longer, as long as the ` (#N)` stays visible in GitHub lists, squash merge, no em dashes, en dashes or emoji anywhere.
+- Open a separate GitHub issue for each distinct fix or feature item before starting work, and close each one from its PR using `Fixes #N` so future releases automatically track all resolved issues.
 - For every stable release, bump `CFBundleShortVersionString`, `CFBundleVersion`, `release.sh` and `Casks/pathp.rb` together, and write the changelog entry in the release description template (balanced 2- or 3-column visual rows with no solo image row, cumulative `-rc` notes, and verbatim carry-over when graduating from `rc`). See [releasing.md](releasing.md).
 - Keep the numbering and naming conventions: versions are plain dotted numbers with no `v` prefix in tags, titles, headings and filenames, `CFBundleVersion` is an integer that only goes up, and release asset filenames are lowercase, `sha256sums.txt` included, never `SHA256SUMS.txt`.
 

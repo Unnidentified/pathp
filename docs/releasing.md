@@ -121,3 +121,4 @@ brew audit --cask Unnidentified/pathp/pathp
 - Squash merge only, with head branches auto-deleted.
 - No em dashes, en dashes or emoji anywhere in commits, docs, comments or interface text. `scripts/check-style.py` enforces this in CI.
 - For visual changes, include before and after screenshots in the PR description. Those same screenshots usually belong in the release description too.
+- Open a separate GitHub issue for each distinct fix or feature item before changing code, and close it from the PR description with `Fixes #N` so every change stays linked to an issue for release tracking.

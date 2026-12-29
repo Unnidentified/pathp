@@ -33,6 +33,7 @@ codesign -v --deep --strict pathp-arm.app pathp-intel.app
 - Do not use em dashes, en dashes, or emoji in commit messages, docs, comments, or UI strings (CI rejects them).
 - For visual changes, include before and after screenshots in the PR description.
 - State what macOS version and architecture you tested on, or note clearly what was not manually tested in Finder or with a phone.
+- Open a separate GitHub issue for each distinct fix or feature item before implementing it, and link the closing keyword (for example `Fixes #123`) in the PR description so every landed change stays tracked and linked for future releases.
 
 ## Hard Constraints
 
