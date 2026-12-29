@@ -73,7 +73,7 @@ swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sou
 codesign -v --deep --strict pathp.app pathp-arm.app pathp-intel.app
 ```
 
-Building `Vendor/cfwarpd` requires Go 1.26+ (`Vendor/cfwarpd/go.mod`). When bumping the vendored `Unnidentified/byper` release before cutting a release, run `./scripts/sync-byper.sh <tag>` and verify `Vendor/byper/UPSTREAM.json` and `python3 scripts/check-style.py`. On `arm64`, `build-split.sh` requires the macOS 26+ SDK (matching `macos-latest` in CI and `build.yml`) and verifies `AppIntents` is weak-linked and bundled executables remain non-SUID (`0755`).
+Building `Vendor/cfwarpd` requires Go 1.26+ (`Vendor/cfwarpd/go.mod`). Every time `byper` is updated in `pathp`, apply the changes to `Unnidentified/byper` as well, tag/release them there, then run `./scripts/sync-byper.sh <tag>` and verify `Vendor/byper/UPSTREAM.json` and `python3 scripts/check-style.py`. On `arm64`, `build-split.sh` requires the macOS 26+ SDK (matching `macos-latest` in CI and `build.yml`) and verifies `AppIntents` is weak-linked and bundled executables remain non-SUID (`0755`).
 
 ## Publishing
 

@@ -4,7 +4,7 @@ This is the technical tour: what the pieces are, how they talk to each other, an
 
 In one sentence: pathp ("path, paste": copy from a place, place in another) is one native macOS app (`com.gefaass.pathp`) with six isolated modules inside it (five on Intel), plus a sandboxed Finder extension (`com.gefaass.pathp.ext`). It is compiled directly with `swiftc`, `clang`, and `go` (for `Vendor/cfwarpd`). There is no Xcode project and there are no third-party runtime package managers.
 
-The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; dnsgate, the Cloudflare WARP MASQUE (`usque`) and encrypted DoH (`NextDNS` / `1.1.1.1`) controller; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.2-rc.2` in pre-releases), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
+The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; dnsgate, the Cloudflare WARP MASQUE (`usque`) and encrypted DoH (`NextDNS` / `1.1.1.1`) controller; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.2-rc.3` in pre-releases), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
 
 ## The pieces
 
@@ -27,7 +27,7 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 | `Sources/App/Modules/DnsGate/` | Isolated `dnsgate` module: compact dark UI (`DnsGateWindowController.swift`), pure config/probe parsing (`DnsGateLogic.swift`), Unix-socket/probe client (`DnsGateProbeService.swift`), and root installer (`dnsgate-daemon-installer.c`). |
 | `Vendor/cfwarpd/` | Vendored Go `cfwarpd` daemon (`usque` MASQUE `utun` + AdGuard `dnsproxy` DoH) compiled into `Contents/Resources/cfwarpd`. |
 | `Sources/App/Modules/Config/ConfigModule.swift` | The Config window (Modules selector with status notes, App icon: Auto, Dark, Light, plus Start on login), appearance observers, and Dock icon rendering. |
-| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.2-rc.2` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
+| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.2-rc.3` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
 | `scripts/sync-byper.sh` | Refreshes `Vendor/byper/` from a pinned upstream `Unnidentified/byper` tag via `git archive` and regenerates `Vendor/byper/UPSTREAM.json`. |
 | `Sources/Ext/FinderSync.swift` | The sandboxed Finder extension that implements the four right-click actions. |
 | `Sources/Ext/main.m` | The extension entry point. It just calls `NSExtensionMain`. |
@@ -65,7 +65,9 @@ One boundary is absolute: all `adb` work runs in the host app, under `Sources/Ap
 
 ## Updating vendored byper
 
-To bump the pinned `Unnidentified/byper` release (currently `3.3.2-rc.2`, commit `f1da3c523354`):
+Every time `byper` is updated in `pathp`, apply those same changes to the `Unnidentified/byper` repository first (or in lockstep), tag the corresponding release or cumulative `-rc` there, and sync it back instead of leaving `Vendor/byper/` diverged.
+
+To bump the pinned `Unnidentified/byper` release (currently `3.3.2-rc.3`, commit `4ed855a9a8f0`):
 
 ```bash
 ./scripts/sync-byper.sh <tag>
