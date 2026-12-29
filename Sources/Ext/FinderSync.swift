@@ -13,26 +13,42 @@ class FinderSync: FIFinderSync {
     private let maxContentBytes = 1_000_000
     private let maxSingleFileReadBytes = 256_000
 
-    private var prefs: (enabled: Bool, copyPath: Bool, copyTree: Bool, copyContents: Bool, copyFilename: Bool, filenameKeepExtension: Bool) {
-        let fm = FileManager.default
-        let support = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
-        var url = support.appendingPathComponent("pathp/prefs.json")
-        if !fm.fileExists(atPath: url.path) {
-            // Fall back to older pathcop or CopyPath prefs during rename transition.
-            let oldPathcop = support.appendingPathComponent("pathcop/prefs.json")
-            let oldCopyPath = support.appendingPathComponent("CopyPath/prefs.json")
-            if fm.fileExists(atPath: oldPathcop.path) {
-                url = oldPathcop
-            } else if fm.fileExists(atPath: oldCopyPath.path) {
-                url = oldCopyPath
-            }
+    // The FinderSync extension is sandboxed, so FileManager.homeDirectoryForCurrentUser
+    // points inside ~/Library/Containers/com.gefaass.pathp.ext/Data. Resolve the real
+    // user home via getpwuid so prefs.json written by the host app is read directly.
+    private static func realUserHomeURL() -> URL {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    private func prefsFileURL() -> URL {
+        let fm = FileManager.default
+        let realSupport = Self.realUserHomeURL().appendingPathComponent("Library/Application Support", isDirectory: true)
+        let containerSupport = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
+        let candidates = [
+            realSupport.appendingPathComponent("pathp/prefs.json"),
+            containerSupport.appendingPathComponent("pathp/prefs.json"),
+            realSupport.appendingPathComponent("pathcop/prefs.json"),
+            realSupport.appendingPathComponent("CopyPath/prefs.json")
+        ]
+        for candidate in candidates where fm.fileExists(atPath: candidate.path) {
+            return candidate
+        }
+        return candidates[0]
+    }
+
+    private var prefs: (enabled: Bool, copyPath: Bool, copyTree: Bool, copyContents: Bool, copyFilename: Bool, filenameKeepExtension: Bool) {
+        let url = prefsFileURL()
         if let data = try? Data(contentsOf: url),
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Bool] {
-            return (obj["enabled"] ?? true,
-                    obj["copyPath"] ?? true, obj["copyTree"] ?? true,
-                    obj["copyContents"] ?? true, obj["copyFilename"] ?? true,
-                    obj["filenameKeepExtension"] ?? true)
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            return ((obj["enabled"] as? Bool) ?? true,
+                    (obj["copyPath"] as? Bool) ?? true,
+                    (obj["copyTree"] as? Bool) ?? true,
+                    (obj["copyContents"] as? Bool) ?? true,
+                    (obj["copyFilename"] as? Bool) ?? true,
+                    (obj["filenameKeepExtension"] as? Bool) ?? true)
         }
         return (true, true, true, true, true, true)
     }
@@ -78,6 +94,7 @@ class FinderSync: FIFinderSync {
     // volume root itself. Scanning runs off the main thread so a stalled
     // network share cannot hang Finder's right-click menu.
     private var volumeObservers: [NSObjectProtocol] = []
+    private var prefsObserver: NSObjectProtocol?
     private let volumeScanQueue = DispatchQueue(label: "com.gefaass.pathp.volume-scan", qos: .utility)
     private var lastVolumeRefresh = Date.distantPast
     private var isRefreshingVolumes = false
@@ -107,11 +124,26 @@ class FinderSync: FIFinderSync {
             }
             volumeObservers.append(token)
         }
+        prefsObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.gefaass.pathp.prefsChanged"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            if self.prefs.enabled {
+                self.refreshDirectoryURLs()
+            } else {
+                FIFinderSyncController.default().directoryURLs = []
+            }
+        }
     }
 
     deinit {
         let center = NSWorkspace.shared.notificationCenter
         for token in volumeObservers { center.removeObserver(token) }
+        if let obs = prefsObserver {
+            DistributedNotificationCenter.default().removeObserver(obs)
+        }
     }
 
     // "/Volumes/X/" and "/Volumes/X" are the same path. Without trimming the

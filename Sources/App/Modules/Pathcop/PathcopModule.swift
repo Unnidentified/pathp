@@ -143,6 +143,12 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         if let data = try? JSONEncoder().encode(p) {
             try? data.write(to: prefsURL, options: .atomic)
         }
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name("com.gefaass.pathp.prefsChanged"),
+            object: nil,
+            userInfo: nil,
+            deliverImmediately: true
+        )
     }
 
     private func buildWindow() {
