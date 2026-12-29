@@ -8,12 +8,22 @@ let coordinator = AppCoordinator(
         AdbPullWindowController(),
         AdbPushWindowController(),
         PathcopModule(),
-        ByperModule()
+        ByperModule(),
+        DnsGateModule()
     ],
     utilityModules: [
         ConfigModule()
     ],
-    defaultLaunchModuleId: "config"
+    defaultLaunchModuleId: {
+        let args = CommandLine.arguments
+        if let idx = args.firstIndex(of: "--module"), idx + 1 < args.count {
+            return args[idx + 1]
+        }
+        if let env = ProcessInfo.processInfo.environment["PATHP_MODULE"], !env.isEmpty {
+            return env
+        }
+        return "config"
+    }()
 )
 
 let app = NSApplication.shared

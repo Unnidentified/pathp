@@ -1,0 +1,1095 @@
+import Cocoa
+
+private enum DnsGatePrefKey {
+    static let profileId = "dnsgate.nextdnsProfileId"
+    static let deviceName = "dnsgate.nextdnsDeviceName"
+    static let probeMode = "dnsgate.probeMode"
+    static let selectedUpstream = "dnsgate.selectedUpstream"
+    static let autoPoll = "dnsgate.autoPoll"
+    static let pollIntervalSec = "dnsgate.pollIntervalSec"
+}
+
+// Isolated dnsgate module: drives the embedded Go cfwarpd daemon (usque MASQUE
+// utun + AdGuard dnsproxy local DoH) over /var/run/pathp-dnsgate.sock.
+final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppModule {
+    let moduleId = "dnsgate"
+    let menuTitle = "dnsgate"
+    var onWindowStateChanged: (() -> Void)?
+
+    private var window: NSWindow?
+    private let service = DnsGateProbeService()
+    private let tracker = ProcessTracker()
+
+    private var warpDot: NSView!
+    private var daemonActionPopup: NSPopUpButton!
+    private var warpToggle: NSSwitch!
+
+    private var dnsDot: NSView!
+    private var profileIdField: NSTextField!
+    private var deviceNameField: NSTextField!
+    private var dnsUpstreamPopup: NSPopUpButton!
+    private var nextDnsToggle: NSSwitch!
+
+
+    private var autoPollCheck: NSButton!
+    private var intervalPopup: NSPopUpButton!
+    private var setupButton: NSButton!
+    private var detailsButton: NSButton!
+    private var probeNowButton: NSButton!
+    private var quitButton: NSButton!
+
+    private var mouseDownMonitor: Any?
+    private var pollTimer: Timer?
+    private var isProbing = false
+    private var pendingReprobe = false
+    private var isRunningAction = false
+    private var hasPromptedDaemonSetup = false
+    private var isPresentingSetupSheet = false
+    private var suppressInitialAutofocus = false
+    private var isManualProbeInFlight = false
+    private var probeFeedbackResetWorkItem: DispatchWorkItem?
+    private var latestSample: DnsGateSample?
+    private var installedProfile: InstalledNextDnsProfile?
+    private let detectedComputerName = DnsGateProbeService.localComputerName()
+
+    var isWindowVisible: Bool {
+        window?.isVisible == true
+    }
+
+    func start() {
+        UserDefaults.standard.register(defaults: [
+            DnsGatePrefKey.profileId: "725ffc",
+            DnsGatePrefKey.deviceName: "",
+            DnsGatePrefKey.probeMode: NextDnsProbeMode.nextdns.rawValue,
+            DnsGatePrefKey.selectedUpstream: NextDnsProbeMode.nextdns.rawValue,
+            DnsGatePrefKey.autoPoll: true,
+            DnsGatePrefKey.pollIntervalSec: 2
+        ])
+    }
+
+    func showWindow() {
+        NSApp.setActivationPolicy(.regular)
+        if let existing = window {
+            suppressInitialAutofocus = true
+            existing.makeKeyAndOrderFront(nil)
+            existing.makeFirstResponder(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            DispatchQueue.main.async { [weak self] in
+                self?.window?.makeFirstResponder(nil)
+                self?.suppressInitialAutofocus = false
+            }
+            installMouseDownMonitor()
+            refreshInstalledProfile()
+            syncConfiguredNextDnsFromDisk()
+            checkDaemonOnOpenIfNeeded()
+            syncPollTimer()
+            triggerProbe()
+            return
+        }
+        buildWindow()
+        installMouseDownMonitor()
+        refreshInstalledProfile()
+        syncConfiguredNextDnsFromDisk()
+        checkDaemonOnOpenIfNeeded()
+        syncPollTimer()
+        triggerProbe()
+    }
+
+    func disableModule() {
+        stopPollingAndCancel()
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
+
+    func stopForAppTermination(isSystemShutdown: Bool) {
+        _ = isSystemShutdown
+        stopPollingAndCancel()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        stopPollingAndCancel()
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if suppressInitialAutofocus {
+            window?.makeFirstResponder(nil)
+        }
+    }
+    func windowDidResignKey(_ notification: Notification) {
+        if let w = window,
+           (profileIdField?.currentEditor() != nil || deviceNameField?.currentEditor() != nil) {
+            w.makeFirstResponder(nil)
+        }
+    }
+
+    deinit {
+        removeMouseDownMonitor()
+    }
+
+    private func installMouseDownMonitor() {
+        guard mouseDownMonitor == nil else { return }
+        mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self = self,
+                  let w = self.window,
+                  w.isVisible,
+                  event.window === w,
+                  let cv = w.contentView else {
+                return event
+            }
+            let fr = w.firstResponder
+            let editingProfile = (self.profileIdField?.currentEditor() != nil && fr === self.profileIdField?.currentEditor())
+            let editingDevice = (self.deviceNameField?.currentEditor() != nil && fr === self.deviceNameField?.currentEditor())
+            guard editingProfile || editingDevice else {
+                return event
+            }
+
+            let ptInContent = cv.convert(event.locationInWindow, from: nil)
+            let hitProfile = self.profileIdField?.frame.contains(ptInContent) == true
+            let hitDevice = self.deviceNameField?.frame.contains(ptInContent) == true
+            if !hitProfile && !hitDevice {
+                w.makeFirstResponder(nil)
+            }
+            return event
+        }
+    }
+
+    private func removeMouseDownMonitor() {
+        if let monitor = mouseDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            mouseDownMonitor = nil
+        }
+    }
+
+    private func stopPollingAndCancel() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        removeMouseDownMonitor()
+        tracker.cancelAll()
+        isProbing = false
+        pendingReprobe = false
+        isManualProbeInFlight = false
+        probeFeedbackResetWorkItem?.cancel()
+        probeFeedbackResetWorkItem = nil
+        probeNowButton?.isEnabled = true
+        probeNowButton?.title = "Probe"
+    }
+
+    private var currentProfileId: String {
+        let saved = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId) ?? "725ffc"
+        return DnsGateLogic.normalizeProfileId(saved) ?? "725ffc"
+    }
+
+    private var currentDeviceName: String {
+        let saved = UserDefaults.standard.string(forKey: DnsGatePrefKey.deviceName) ?? ""
+        return DnsGateLogic.normalizeDeviceName(saved) ?? ""
+    }
+
+    private var currentSelectedUpstream: NextDnsProbeMode {
+        let raw = UserDefaults.standard.string(forKey: DnsGatePrefKey.selectedUpstream) ?? NextDnsProbeMode.nextdns.rawValue
+        return raw == NextDnsProbeMode.cloudflare.rawValue ? .cloudflare : .nextdns
+    }
+
+    private var currentProbeMode: NextDnsProbeMode {
+        let raw = UserDefaults.standard.string(forKey: DnsGatePrefKey.probeMode) ?? NextDnsProbeMode.nextdns.rawValue
+        return NextDnsProbeMode(rawValue: raw) ?? .nextdns
+    }
+
+    private func makeDot(color: NSColor) -> NSView {
+        let d = NSView()
+        d.translatesAutoresizingMaskIntoConstraints = false
+        d.wantsLayer = true
+        d.layer?.cornerRadius = 0
+        d.layer?.backgroundColor = color.cgColor
+        NSLayoutConstraint.activate([
+            d.widthAnchor.constraint(equalToConstant: 8),
+            d.heightAnchor.constraint(equalToConstant: 8)
+        ])
+        return d
+    }
+
+    private func makeLabel(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
+        let l = NSTextField(labelWithString: text)
+        l.translatesAutoresizingMaskIntoConstraints = false
+        l.font = NSFont.systemFont(ofSize: size, weight: weight)
+        l.textColor = color
+        l.lineBreakMode = .byTruncatingTail
+        l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return l
+    }
+
+    private func buildWindow() {
+        let w = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 288, height: 180),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        w.title = "dnsgate"
+        w.appearance = NSAppearance(named: .darkAqua)
+        w.delegate = self
+        w.isReleasedWhenClosed = false
+        w.center()
+
+        let cv = w.contentView!
+
+        // Row 1: WARP (MASQUE utun daemon)
+        let wDot = makeDot(color: .systemGray)
+        self.warpDot = wDot
+
+        let wLabel = makeLabel("WARP", size: 12, weight: .semibold)
+
+        let actionPop = NSPopUpButton(frame: .zero, pullsDown: false)
+        actionPop.translatesAutoresizingMaskIntoConstraints = false
+        actionPop.controlSize = .small
+        actionPop.font = NSFont.systemFont(ofSize: 11)
+        actionPop.addItem(withTitle: "MASQUE (checking...)")
+        actionPop.menu?.addItem(.separator())
+        actionPop.addItem(withTitle: "Reconnect tunnel")
+        actionPop.lastItem?.tag = 1
+        actionPop.addItem(withTitle: "Re-register WARP identity")
+        actionPop.lastItem?.tag = 2
+        actionPop.menu?.addItem(.separator())
+        actionPop.addItem(withTitle: "Setup / update daemon...")
+        actionPop.lastItem?.tag = 3
+        actionPop.addItem(withTitle: "Uninstall daemon...")
+        actionPop.lastItem?.tag = 4
+        actionPop.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        actionPop.target = self
+        actionPop.action = #selector(daemonActionSelected(_:))
+        self.daemonActionPopup = actionPop
+
+        let wToggle = NSSwitch()
+        wToggle.translatesAutoresizingMaskIntoConstraints = false
+        wToggle.controlSize = .small
+        wToggle.state = .off
+        wToggle.toolTip = "Toggle Cloudflare WARP MASQUE tunnel"
+        wToggle.target = self
+        wToggle.action = #selector(warpToggleChanged(_:))
+        self.warpToggle = wToggle
+
+        // Row 2: NextDNS (dnsproxy + profile)
+        let dDot = makeDot(color: .systemGray)
+        self.dnsDot = dDot
+
+        let dLabel = makeLabel("DNS", size: 12, weight: .semibold)
+
+        let idField = NSTextField(string: currentProfileId)
+        idField.translatesAutoresizingMaskIntoConstraints = false
+        idField.controlSize = .small
+        idField.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+        idField.placeholderString = "725ffc"
+        idField.delegate = self
+        idField.target = self
+        idField.action = #selector(profileIdSubmitted)
+        self.profileIdField = idField
+
+        let dnsPop = NSPopUpButton(frame: .zero, pullsDown: false)
+        dnsPop.translatesAutoresizingMaskIntoConstraints = false
+        dnsPop.controlSize = .small
+        dnsPop.font = NSFont.systemFont(ofSize: 11)
+        dnsPop.addItems(withTitles: ["NextDNS", "1.1.1.1"])
+        let initialUpstream = currentSelectedUpstream
+        dnsPop.selectItem(at: initialUpstream == .cloudflare ? 1 : 0)
+        dnsPop.isEnabled = (currentProbeMode != .systemDefault)
+        dnsPop.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        dnsPop.target = self
+        dnsPop.action = #selector(dnsUpstreamChanged(_:))
+        self.dnsUpstreamPopup = dnsPop
+
+        let dToggle = NSSwitch()
+        dToggle.translatesAutoresizingMaskIntoConstraints = false
+        dToggle.controlSize = .small
+        dToggle.state = (currentProbeMode != .systemDefault) ? .on : .off
+        dToggle.toolTip = "Toggle encrypted DNS (off uses Default network DNS)"
+        dToggle.target = self
+        dToggle.action = #selector(nextDnsToggleChanged(_:))
+        self.nextDnsToggle = dToggle
+
+        let profLabel = makeLabel("Profile", size: 11, weight: .regular, color: .secondaryLabelColor)
+
+        let devField = NSTextField(string: currentDeviceName)
+        devField.translatesAutoresizingMaskIntoConstraints = false
+        devField.controlSize = .small
+        devField.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+        devField.placeholderString = detectedComputerName
+        devField.toolTip = "NextDNS device label (nextdns.device). Leave blank to use \(detectedComputerName)."
+        devField.delegate = self
+        devField.target = self
+        devField.action = #selector(deviceNameSubmitted)
+        self.deviceNameField = devField
+        idField.nextKeyView = devField
+
+        idField.toolTip = "NextDNS profile ID"
+
+        // Row 4: Footer controls
+        let autoPoll = NSButton(checkboxWithTitle: "Auto", target: self, action: #selector(autoPollToggled(_:)))
+        autoPoll.translatesAutoresizingMaskIntoConstraints = false
+        autoPoll.controlSize = .small
+        autoPoll.font = NSFont.systemFont(ofSize: 11)
+        autoPoll.state = UserDefaults.standard.bool(forKey: DnsGatePrefKey.autoPoll) ? .on : .off
+        autoPoll.setContentHuggingPriority(.required, for: .vertical)
+        self.autoPollCheck = autoPoll
+
+        let intPop = NSPopUpButton(frame: .zero, pullsDown: false)
+        intPop.translatesAutoresizingMaskIntoConstraints = false
+        intPop.controlSize = .small
+        intPop.font = NSFont.systemFont(ofSize: 11)
+        intPop.addItems(withTitles: ["1s", "2s", "5s"])
+        let savedSec = UserDefaults.standard.integer(forKey: DnsGatePrefKey.pollIntervalSec)
+        switch savedSec {
+        case 1: intPop.selectItem(at: 0)
+        case 5: intPop.selectItem(at: 2)
+        default: intPop.selectItem(at: 1)
+        }
+        intPop.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        intPop.target = self
+        intPop.action = #selector(pollIntervalChanged(_:))
+        self.intervalPopup = intPop
+
+        let setupBtn = NSButton(title: "Setup", target: self, action: #selector(setupDaemonClicked))
+        setupBtn.translatesAutoresizingMaskIntoConstraints = false
+        setupBtn.bezelStyle = .rounded
+        setupBtn.controlSize = .small
+        setupBtn.isHidden = true
+        self.setupButton = setupBtn
+
+        let detailsBtn = NSButton(title: "Details", target: self, action: #selector(detailsClicked))
+        detailsBtn.translatesAutoresizingMaskIntoConstraints = false
+        detailsBtn.bezelStyle = .rounded
+        detailsBtn.controlSize = .small
+        detailsBtn.isHidden = false
+        self.detailsButton = detailsBtn
+
+        let probeBtn = NSButton(title: "Probe", target: self, action: #selector(probeNowClicked))
+        probeBtn.translatesAutoresizingMaskIntoConstraints = false
+        probeBtn.bezelStyle = .rounded
+        probeBtn.controlSize = .small
+        self.probeNowButton = probeBtn
+
+        let quitBtn = NSButton(title: "Quit module", target: self, action: #selector(quitModuleOnly))
+        quitBtn.translatesAutoresizingMaskIntoConstraints = false
+        quitBtn.bezelStyle = .rounded
+        quitBtn.controlSize = .small
+        self.quitButton = quitBtn
+
+        for v in [wDot, wLabel, actionPop, wToggle, dDot, dLabel, dnsPop, dToggle, profLabel, idField, devField, autoPoll, intPop, setupBtn, detailsBtn, probeBtn, quitBtn] as [NSView] {
+            cv.addSubview(v)
+        }
+
+        NSLayoutConstraint.activate([
+            // Row 1: WARP
+            wDot.leadingAnchor.constraint(equalTo: cv.leadingAnchor, constant: 16),
+            wDot.topAnchor.constraint(equalTo: cv.topAnchor, constant: 18),
+
+            wLabel.centerYAnchor.constraint(equalTo: wDot.centerYAnchor),
+            wLabel.leadingAnchor.constraint(equalTo: wDot.trailingAnchor, constant: 7),
+            wLabel.widthAnchor.constraint(equalToConstant: 46),
+
+            wToggle.centerYAnchor.constraint(equalTo: wDot.centerYAnchor),
+            wToggle.trailingAnchor.constraint(equalTo: cv.trailingAnchor, constant: -16),
+
+            actionPop.centerYAnchor.constraint(equalTo: wDot.centerYAnchor),
+            actionPop.leadingAnchor.constraint(equalTo: wLabel.trailingAnchor, constant: 8),
+            actionPop.trailingAnchor.constraint(equalTo: wToggle.leadingAnchor, constant: -8),
+
+            // Row 2: DNS
+            dDot.leadingAnchor.constraint(equalTo: cv.leadingAnchor, constant: 16),
+            dDot.topAnchor.constraint(equalTo: wDot.bottomAnchor, constant: 20),
+
+            dLabel.centerYAnchor.constraint(equalTo: dDot.centerYAnchor),
+            dLabel.leadingAnchor.constraint(equalTo: dDot.trailingAnchor, constant: 7),
+            dLabel.widthAnchor.constraint(equalToConstant: 46),
+
+            dToggle.centerYAnchor.constraint(equalTo: dDot.centerYAnchor),
+            dToggle.trailingAnchor.constraint(equalTo: cv.trailingAnchor, constant: -16),
+
+            dnsPop.centerYAnchor.constraint(equalTo: dDot.centerYAnchor),
+            dnsPop.leadingAnchor.constraint(equalTo: dLabel.trailingAnchor, constant: 8),
+            dnsPop.trailingAnchor.constraint(equalTo: dToggle.leadingAnchor, constant: -8),
+
+            // Row 3: Profile ID + Device name
+            idField.topAnchor.constraint(equalTo: dnsPop.bottomAnchor, constant: 12),
+            idField.leadingAnchor.constraint(equalTo: dLabel.trailingAnchor, constant: 8),
+            idField.widthAnchor.constraint(equalToConstant: 64),
+
+            devField.centerYAnchor.constraint(equalTo: idField.centerYAnchor),
+            devField.leadingAnchor.constraint(equalTo: idField.trailingAnchor, constant: 8),
+            devField.trailingAnchor.constraint(equalTo: cv.trailingAnchor, constant: -16),
+
+            profLabel.centerYAnchor.constraint(equalTo: idField.centerYAnchor),
+            profLabel.leadingAnchor.constraint(equalTo: dLabel.leadingAnchor),
+            profLabel.widthAnchor.constraint(equalToConstant: 46),
+
+            // Row 4: Polling + Probe
+            autoPoll.topAnchor.constraint(equalTo: idField.bottomAnchor, constant: 18),
+            autoPoll.leadingAnchor.constraint(equalTo: cv.leadingAnchor, constant: 16),
+
+            intPop.centerYAnchor.constraint(equalTo: autoPoll.centerYAnchor),
+            intPop.leadingAnchor.constraint(equalTo: autoPoll.trailingAnchor, constant: 4),
+            intPop.trailingAnchor.constraint(equalTo: detailsBtn.trailingAnchor),
+
+            probeBtn.centerYAnchor.constraint(equalTo: autoPoll.centerYAnchor),
+            probeBtn.trailingAnchor.constraint(equalTo: cv.trailingAnchor, constant: -16),
+            probeBtn.widthAnchor.constraint(equalToConstant: 90),
+
+            // Row 5: Setup + Quit
+            quitBtn.topAnchor.constraint(equalTo: probeBtn.bottomAnchor, constant: 10),
+            quitBtn.trailingAnchor.constraint(equalTo: cv.trailingAnchor, constant: -16),
+            quitBtn.widthAnchor.constraint(equalToConstant: 90),
+            quitBtn.bottomAnchor.constraint(equalTo: cv.bottomAnchor, constant: -16),
+
+            setupBtn.centerYAnchor.constraint(equalTo: quitBtn.centerYAnchor),
+            setupBtn.leadingAnchor.constraint(equalTo: cv.leadingAnchor, constant: 16),
+            setupBtn.widthAnchor.constraint(equalToConstant: 90),
+
+            detailsBtn.centerYAnchor.constraint(equalTo: quitBtn.centerYAnchor),
+            detailsBtn.leadingAnchor.constraint(equalTo: cv.leadingAnchor, constant: 16),
+            detailsBtn.widthAnchor.constraint(equalToConstant: 90)
+        ])
+
+        w.layoutIfNeeded()
+        w.setContentSize(NSSize(width: 288, height: cv.fittingSize.height))
+        w.center()
+        self.window = w
+        suppressInitialAutofocus = true
+        w.makeKeyAndOrderFront(nil)
+        w.makeFirstResponder(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async { [weak self] in
+            self?.window?.makeFirstResponder(nil)
+            self?.suppressInitialAutofocus = false
+        }
+    }
+
+    private func refreshInstalledProfile() {
+        service.detectInstalledNextDnsProfile { [weak self] profile in
+            guard let self = self else { return }
+            self.installedProfile = profile
+            if let pid = profile?.profileId,
+               self.profileIdField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.profileIdField.stringValue = pid
+                UserDefaults.standard.set(pid, forKey: DnsGatePrefKey.profileId)
+            }
+        }
+    }
+
+    private func syncConfiguredNextDnsFromDisk() {
+        service.readConfiguredNextDnsSettings { [weak self] configExists, cfgProfileId, cfgDeviceName in
+            guard let self = self, configExists else { return }
+            if let pid = cfgProfileId {
+                UserDefaults.standard.set(pid, forKey: DnsGatePrefKey.profileId)
+                if self.profileIdField?.currentEditor() == nil {
+                    self.profileIdField?.stringValue = pid
+                }
+            }
+            if let dev = cfgDeviceName {
+                UserDefaults.standard.set(dev, forKey: DnsGatePrefKey.deviceName)
+                if self.deviceNameField?.currentEditor() == nil {
+                    self.deviceNameField?.stringValue = dev
+                }
+            }
+        }
+    }
+
+    private func checkDaemonOnOpenIfNeeded() {
+        service.checkInstallEnvironment { [weak self] state, officialWarpLoaded in
+            guard let self = self else { return }
+            let ready = (state == .ready)
+            self.setupButton?.isHidden = ready
+            self.detailsButton?.isHidden = !ready
+            guard !self.hasPromptedDaemonSetup,
+                  !self.isPresentingSetupSheet,
+                  self.isWindowVisible,
+                  state != .ready else {
+                return
+            }
+            self.hasPromptedDaemonSetup = true
+            self.presentDaemonInstallPrompt(state: state, officialWarpLoaded: officialWarpLoaded)
+        }
+    }
+
+    private func presentDaemonInstallPrompt(state: DaemonInstallState, officialWarpLoaded: Bool) {
+        guard let w = window, !isPresentingSetupSheet else { return }
+        isPresentingSetupSheet = true
+
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        switch state {
+        case .needsUpdate:
+            alert.messageText = "Update dnsgate Tunnel Daemon?"
+        case .stopped:
+            alert.messageText = "Start dnsgate Tunnel Daemon?"
+        case .needsInstall, .ready:
+            alert.messageText = "Install dnsgate Tunnel Daemon?"
+        }
+
+        var info = "dnsgate needs a one-time administrator install to run its embedded MASQUE utun tunnel (usque) and local DoH resolver (127.0.0.1:53). After Touch ID or password approval, toggling WARP and DNS requires no further prompts."
+        if officialWarpLoaded {
+            info += "\n\nCloudflare WARP's background daemon is currently active and will be stopped and unloaded so the two tunnels do not conflict."
+        }
+        alert.informativeText = info
+        alert.addButton(withTitle: state == .stopped ? "Start Daemon" : "Install & Start")
+        alert.addButton(withTitle: "Not Now")
+        alert.window.appearance = NSAppearance(named: .darkAqua)
+
+        alert.beginSheetModal(for: w) { [weak self] response in
+            guard let self = self else { return }
+            self.isPresentingSetupSheet = false
+            if response == .alertFirstButtonReturn {
+                self.runDaemonInstallFlow(stopOfficialWarp: officialWarpLoaded)
+            }
+        }
+    }
+
+    private func runDaemonInstallFlow(stopOfficialWarp: Bool) {
+        guard !isRunningAction else { return }
+        isRunningAction = true
+        setControlsEnabled(false)
+
+        service.installOrRepairDaemon(
+            profileId: currentProfileId,
+            deviceName: currentDeviceName,
+            dnsMode: currentProbeMode,
+            stopOfficialWarp: stopOfficialWarp
+        ) { [weak self] result in
+            guard let self = self else { return }
+            self.isRunningAction = false
+            self.setControlsEnabled(true)
+            switch result {
+            case .success:
+                self.setupButton?.isHidden = true
+                self.detailsButton?.isHidden = false
+                self.triggerProbe()
+            case .failure(let err):
+                self.presentActionError(title: "Daemon Setup Failed", message: err.localizedDescription)
+                self.triggerProbe()
+            }
+        }
+    }
+
+    private func setControlsEnabled(_ enabled: Bool) {
+        warpToggle?.isEnabled = enabled
+        daemonActionPopup?.isEnabled = enabled
+        dnsUpstreamPopup?.isEnabled = enabled && (currentProbeMode != .systemDefault)
+        nextDnsToggle?.isEnabled = enabled
+        setupButton?.isEnabled = enabled
+    }
+
+    private func syncPollTimer() {
+        pollTimer?.invalidate()
+        pollTimer = nil
+        guard isWindowVisible, autoPollCheck?.state == .on else { return }
+        let sec = max(1, UserDefaults.standard.integer(forKey: DnsGatePrefKey.pollIntervalSec))
+        pollTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(sec), repeats: true) { [weak self] _ in
+            self?.triggerProbe()
+        }
+    }
+
+    private func triggerProbe() {
+        guard isWindowVisible else {
+            isManualProbeInFlight = false
+            probeNowButton?.isEnabled = true
+            probeNowButton?.title = "Probe"
+            return
+        }
+        if isProbing {
+            pendingReprobe = true
+            return
+        }
+        isProbing = true
+        pendingReprobe = false
+        tracker.reset()
+
+        let pid = currentProfileId
+        let dev = currentDeviceName
+        let mode = currentProbeMode
+        service.runSample(profileId: pid, deviceName: dev, probeMode: mode, tracker: tracker) { [weak self] sample in
+            guard let self = self else { return }
+            self.isProbing = false
+            self.latestSample = sample
+            self.applySampleToUI(sample)
+            if self.isManualProbeInFlight && !self.pendingReprobe {
+                self.isManualProbeInFlight = false
+                self.probeNowButton?.isEnabled = true
+                let ok = (sample.cfTrace != nil || sample.nextDnsResult != nil || sample.daemonStatus != nil)
+                self.probeNowButton?.title = ok ? "Updated" : "Failed"
+                let resetWork = DispatchWorkItem { [weak self] in
+                    self?.probeNowButton?.title = "Probe"
+                }
+                self.probeFeedbackResetWorkItem?.cancel()
+                self.probeFeedbackResetWorkItem = resetWork
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: resetWork)
+            }
+            if self.pendingReprobe {
+                self.pendingReprobe = false
+                self.triggerProbe()
+            }
+        }
+    }
+
+    private func applySampleToUI(_ s: DnsGateSample) {
+        let daemonReady = (s.daemonInstallState == .ready)
+        setupButton?.isHidden = daemonReady
+        detailsButton?.isHidden = !daemonReady
+
+        // WARP dot & controls
+        let warpColor: NSColor
+        switch s.daemonInstallState {
+        case .needsInstall:
+            warpColor = .systemRed
+        case .stopped:
+            warpColor = .systemRed
+        case .ready, .needsUpdate:
+            switch s.warpState {
+            case .connected:
+                warpColor = s.isWarpTraceOn ? .systemGreen : .systemYellow
+            case .connecting:
+                warpColor = .systemYellow
+            case .disconnected:
+                warpColor = .systemGray
+            case .unable, .unknown:
+                warpColor = .systemRed
+            }
+        }
+        warpDot?.layer?.backgroundColor = warpColor.cgColor
+
+        if s.daemonInstallState == .needsInstall {
+            if !isRunningAction {
+                warpToggle?.state = .off
+            }
+            daemonActionPopup?.item(at: 0)?.title = "Daemon missing"
+        } else if s.daemonInstallState == .stopped {
+            if !isRunningAction {
+                warpToggle?.state = .off
+            }
+            daemonActionPopup?.item(at: 0)?.title = "Daemon stopped"
+        } else {
+            let tunnelOn = s.daemonStatus?.tunnelOn ?? false
+            if !isRunningAction {
+                warpToggle?.state = tunnelOn ? .on : .off
+            }
+            if tunnelOn {
+                let iface = (s.daemonStatus?.tunIface ?? "").isEmpty ? "utun" : s.daemonStatus!.tunIface!
+                daemonActionPopup?.item(at: 0)?.title = "MASQUE (\(iface))"
+            } else {
+                daemonActionPopup?.item(at: 0)?.title = "MASQUE (off)"
+            }
+        }
+        daemonActionPopup?.selectItem(at: 0)
+
+        // Sync DNS dropdown and master toggle to live daemon dns_mode when available
+        if let dnsModeRaw = s.daemonStatus?.dnsMode,
+           let liveMode = NextDnsProbeMode(rawValue: dnsModeRaw),
+           !isRunningAction {
+            switch liveMode {
+            case .nextdns:
+                UserDefaults.standard.set(NextDnsProbeMode.nextdns.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+                UserDefaults.standard.set(NextDnsProbeMode.nextdns.rawValue, forKey: DnsGatePrefKey.probeMode)
+                dnsUpstreamPopup?.selectItem(at: 0)
+                dnsUpstreamPopup?.isEnabled = true
+                nextDnsToggle?.state = .on
+            case .cloudflare:
+                UserDefaults.standard.set(NextDnsProbeMode.cloudflare.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+                UserDefaults.standard.set(NextDnsProbeMode.cloudflare.rawValue, forKey: DnsGatePrefKey.probeMode)
+                dnsUpstreamPopup?.selectItem(at: 1)
+                dnsUpstreamPopup?.isEnabled = true
+                nextDnsToggle?.state = .on
+            case .systemDefault:
+                UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
+                dnsUpstreamPopup?.selectItem(at: currentSelectedUpstream == .cloudflare ? 1 : 0)
+                dnsUpstreamPopup?.isEnabled = false
+                nextDnsToggle?.state = .off
+            }
+        } else if !isRunningAction {
+            let encryptedOn = (currentProbeMode != .systemDefault)
+            dnsUpstreamPopup?.selectItem(at: currentSelectedUpstream == .cloudflare ? 1 : 0)
+            dnsUpstreamPopup?.isEnabled = encryptedOn
+            nextDnsToggle?.state = encryptedOn ? .on : .off
+        }
+
+        // DNS dot
+        let dnsColor: NSColor
+        if let nd = s.nextDnsResult {
+            if nd.isNextDnsActive {
+                dnsColor = nd.hasRecognizedProfile
+                    ? NSColor(calibratedRed: 0.20, green: 0.84, blue: 0.82, alpha: 1.0)
+                    : .systemYellow
+            } else {
+                dnsColor = .systemGray
+            }
+        } else {
+            dnsColor = .systemRed
+        }
+        dnsDot?.layer?.backgroundColor = dnsColor.cgColor
+
+        // Tooltips for live probe telemetry and any daemon errors
+        let cfPart: String
+        if let trace = s.cfTrace {
+            let warpVal = trace.warp ?? "off"
+            let colo = trace.colo.map { ", \($0)" } ?? ""
+            cfPart = "CF \(DnsGateLogic.formatMs(s.cfTraceLatencyMs)) (warp=\(warpVal)\(colo))"
+        } else {
+            cfPart = "CF err"
+        }
+
+        let dohPart: String
+        if let doh = s.dohProbeResult {
+            let state = doh.filteredByNextDns ? "Blocked" : (s.nextDnsProbeMode == .cloudflare ? "1.1.1.1" : "Open")
+            dohPart = "DoH \(DnsGateLogic.formatMs(s.dohProbeLatencyMs)) (\(state))"
+        } else {
+            dohPart = "DoH --"
+        }
+
+        if let tunErr = s.daemonStatus?.tunErr, !tunErr.isEmpty {
+            warpDot?.toolTip = "Tunnel: \(tunErr)"
+        } else {
+            warpDot?.toolTip = "\(s.warpState.rawValue) | \(cfPart)"
+        }
+
+        if let dnsErr = s.daemonStatus?.dnsErr, !dnsErr.isEmpty {
+            dnsDot?.toolTip = "DNS: \(dnsErr)"
+        } else if let nd = s.nextDnsResult {
+            let dev = nd.deviceName.map { ", \($0)" } ?? ""
+            dnsDot?.toolTip = "NextDNS: \(nd.status)\(dev) | \(dohPart)"
+        } else {
+            dnsDot?.toolTip = "NextDNS: err | \(dohPart)"
+        }
+    }
+
+    private func presentActionError(title: String, message: String) {
+        guard let w = window, w.isVisible, !isPresentingSetupSheet else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.window.appearance = NSAppearance(named: .darkAqua)
+        alert.beginSheetModal(for: w, completionHandler: nil)
+    }
+
+    // MARK: - Profile ID Editing
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        let field = obj.object as? NSTextField
+        if field === deviceNameField {
+            _ = commitDeviceName(triggerNewProbe: false)
+        } else if field === profileIdField {
+            _ = commitProfileId(triggerNewProbe: false)
+        }
+    }
+
+    @objc private func profileIdSubmitted() {
+        _ = commitProfileId(triggerNewProbe: true)
+        window?.makeFirstResponder(nil)
+    }
+
+    @objc private func deviceNameSubmitted() {
+        _ = commitDeviceName(triggerNewProbe: true)
+        window?.makeFirstResponder(nil)
+    }
+
+    @discardableResult
+    private func commitProfileId(triggerNewProbe: Bool) -> Bool {
+        let raw = profileIdField?.stringValue ?? ""
+        guard let clean = DnsGateLogic.normalizeProfileId(raw) else {
+            profileIdField?.stringValue = currentProfileId
+            NSSound.beep()
+            return false
+        }
+        profileIdField?.stringValue = clean
+        let previous = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId)
+        UserDefaults.standard.set(clean, forKey: DnsGatePrefKey.profileId)
+
+        if previous != clean || triggerNewProbe {
+            let reload = (currentProbeMode == .nextdns)
+            service.updateNextDnsConfig(
+                profileId: clean,
+                deviceName: currentDeviceName,
+                reloadIfActive: reload
+            ) { [weak self] result in
+                if case .failure(let err) = result {
+                    self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
+                }
+                self?.triggerProbe()
+            }
+        }
+        return true
+    }
+
+    @discardableResult
+    private func commitDeviceName(triggerNewProbe: Bool) -> Bool {
+        let raw = deviceNameField?.stringValue ?? ""
+        guard let clean = DnsGateLogic.normalizeDeviceName(raw) else {
+            deviceNameField?.stringValue = currentDeviceName
+            NSSound.beep()
+            return false
+        }
+        deviceNameField?.stringValue = clean
+        let previous = UserDefaults.standard.string(forKey: DnsGatePrefKey.deviceName) ?? ""
+        UserDefaults.standard.set(clean, forKey: DnsGatePrefKey.deviceName)
+
+        if previous != clean || triggerNewProbe {
+            let reload = (currentProbeMode == .nextdns)
+            service.updateNextDnsConfig(
+                profileId: currentProfileId,
+                deviceName: clean,
+                reloadIfActive: reload
+            ) { [weak self] result in
+                if case .failure(let err) = result {
+                    self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
+                }
+                self?.triggerProbe()
+            }
+        }
+        return true
+    }
+
+    // MARK: - Actions
+
+    @objc private func autoPollToggled(_ sender: NSButton) {
+        let on = sender.state == .on
+        UserDefaults.standard.set(on, forKey: DnsGatePrefKey.autoPoll)
+        syncPollTimer()
+        if on {
+            triggerProbe()
+        }
+    }
+
+    @objc private func pollIntervalChanged(_ sender: NSPopUpButton) {
+        let sec: Int
+        switch sender.indexOfSelectedItem {
+        case 0: sec = 1
+        case 2: sec = 5
+        default: sec = 2
+        }
+        UserDefaults.standard.set(sec, forKey: DnsGatePrefKey.pollIntervalSec)
+        syncPollTimer()
+    }
+
+    @objc private func probeNowClicked() {
+        _ = commitProfileId(triggerNewProbe: false)
+        _ = commitDeviceName(triggerNewProbe: false)
+        probeFeedbackResetWorkItem?.cancel()
+        probeFeedbackResetWorkItem = nil
+        isManualProbeInFlight = true
+        probeNowButton?.title = "Probing..."
+        probeNowButton?.isEnabled = false
+        triggerProbe()
+    }
+
+    @objc private func detailsClicked() {
+        guard let w = window else { return }
+        let s = latestSample
+        var lines: [String] = []
+
+        if let st = s?.daemonStatus {
+            let tunText = st.tunnelOn ? "on (\((st.tunIface ?? "").isEmpty ? "utun" : st.tunIface!))" : "off"
+            lines.append("Tunnel: \(tunText)")
+            if let err = st.tunErr, !err.isEmpty {
+                lines.append("Tunnel error: \(err)")
+            }
+        } else {
+            lines.append("Tunnel: \(s?.warpState.rawValue ?? "Unknown")")
+        }
+
+        if let trace = s?.cfTrace {
+            let warpVal = trace.warp ?? "off"
+            let colo = trace.colo ?? "--"
+            let ip = trace.ip ?? "--"
+            lines.append("CF trace: warp=\(warpVal), colo=\(colo), ip=\(ip) (\(DnsGateLogic.formatMs(s?.cfTraceLatencyMs)))")
+        } else {
+            lines.append("CF trace: unavailable")
+        }
+
+        let dnsMode = s?.nextDnsProbeMode.shortLabel ?? currentProbeMode.shortLabel
+        if let nd = s?.nextDnsResult {
+            let proto = nd.protocolName ?? "--"
+            let dev = nd.deviceName ?? "--"
+            lines.append("DNS (\(dnsMode)): \(nd.status), \(proto), device=\(dev) (\(DnsGateLogic.formatMs(s?.nextDnsLatencyMs)))")
+        } else {
+            lines.append("DNS (\(dnsMode)): unavailable")
+        }
+
+        if let doh = s?.dohProbeResult {
+            let dohState = doh.filteredByNextDns ? "Blocked" : (s?.nextDnsProbeMode == .cloudflare ? "1.1.1.1" : "Open")
+            lines.append("DoH test: \(dohState) (\(DnsGateLogic.formatMs(s?.dohProbeLatencyMs)))")
+        }
+
+        if let stats = s?.daemonStats {
+            let hitPct = Int((stats.dnsCacheRate * 100.0).rounded())
+            lines.append("")
+            lines.append("Daemon uptime: \(stats.uptimeSec)s, reconnects: \(stats.reconnects)")
+            lines.append("DNS queries: \(stats.dnsQueries) (\(hitPct)% cached), fallbacks: \(stats.dnsFallbacks)")
+            lines.append("Direct pins: \(stats.directPins), routes: \(stats.directRoutes)")
+        }
+
+        let summary = lines.joined(separator: "\n")
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "dnsgate Status"
+        alert.informativeText = summary
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Open Log")
+        alert.addButton(withTitle: "Copy")
+        alert.window.appearance = NSAppearance(named: .darkAqua)
+        alert.beginSheetModal(for: w) { resp in
+            if resp == .alertSecondButtonReturn {
+                let logFile = DnsGateProbeService.logsDirURL().appendingPathComponent("dnsgate.log")
+                if FileManager.default.fileExists(atPath: logFile.path) {
+                    NSWorkspace.shared.open(logFile)
+                } else {
+                    NSWorkspace.shared.open(DnsGateProbeService.logsDirURL())
+                }
+            } else if resp == .alertThirdButtonReturn {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(summary, forType: .string)
+            }
+        }
+    }
+
+    @objc private func quitModuleOnly() {
+        stopPollingAndCancel()
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
+
+    @objc private func setupDaemonClicked() {
+        service.checkInstallEnvironment { [weak self] state, officialWarpLoaded in
+            guard let self = self else { return }
+            self.presentDaemonInstallPrompt(state: state, officialWarpLoaded: officialWarpLoaded)
+        }
+    }
+
+    @objc private func warpToggleChanged(_ sender: NSSwitch) {
+        guard !isRunningAction else { return }
+        if latestSample?.daemonInstallState == .needsInstall || latestSample?.daemonInstallState == .stopped {
+            sender.state = .off
+            setupDaemonClicked()
+            return
+        }
+        let turnOn = (sender.state == .on)
+        let cmd = turnOn ? "start" : "stop"
+        isRunningAction = true
+        setControlsEnabled(false)
+
+        service.runDaemonCommand(cmd: cmd) { [weak self] result in
+            guard let self = self else { return }
+            self.isRunningAction = false
+            self.setControlsEnabled(true)
+            if case .failure(let err) = result {
+                sender.state = turnOn ? .off : .on
+                self.presentActionError(title: "WARP Toggle Failed", message: err.localizedDescription)
+            }
+            self.triggerProbe()
+        }
+    }
+
+    @objc private func daemonActionSelected(_ sender: NSPopUpButton) {
+        let tag = sender.selectedItem?.tag ?? 0
+        sender.selectItem(at: 0)
+        guard tag != 0 else { return }
+
+        switch tag {
+        case 1: // Reconnect tunnel
+            guard !isRunningAction else { return }
+            isRunningAction = true
+            setControlsEnabled(false)
+            service.runDaemonCommand(cmd: "restart") { [weak self] result in
+                guard let self = self else { return }
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                if case .failure(let err) = result {
+                    self.presentActionError(title: "Reconnect Failed", message: err.localizedDescription)
+                }
+                self.triggerProbe()
+            }
+        case 2: // Re-register WARP identity
+            guard !isRunningAction else { return }
+            isRunningAction = true
+            setControlsEnabled(false)
+            service.reRegisterIdentity { [weak self] result in
+                guard let self = self else { return }
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                if case .failure(let err) = result {
+                    self.presentActionError(title: "WARP Registration Failed", message: err.localizedDescription)
+                }
+                self.triggerProbe()
+            }
+        case 3: // Setup / update daemon
+            setupDaemonClicked()
+        case 4: // Uninstall daemon
+            guard let w = window else { return }
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Uninstall dnsgate Daemon?"
+            alert.informativeText = "This stops the MASQUE tunnel, restores your network DNS settings, and removes /Library/LaunchDaemons/\(DnsGateLogic.daemonLabel).plist."
+            alert.addButton(withTitle: "Uninstall")
+            alert.addButton(withTitle: "Cancel")
+            alert.window.appearance = NSAppearance(named: .darkAqua)
+            alert.beginSheetModal(for: w) { [weak self] resp in
+                guard let self = self, resp == .alertFirstButtonReturn else { return }
+                self.isRunningAction = true
+                self.setControlsEnabled(false)
+                self.service.uninstallDaemon { [weak self] res in
+                    guard let self = self else { return }
+                    self.isRunningAction = false
+                    self.setControlsEnabled(true)
+                    if case .failure(let err) = res {
+                        self.presentActionError(title: "Uninstall Failed", message: err.localizedDescription)
+                    }
+                    self.triggerProbe()
+                }
+            }
+        default:
+            break
+        }
+    }
+
+    @objc private func nextDnsToggleChanged(_ sender: NSSwitch) {
+        let mode: NextDnsProbeMode = (sender.state == .on) ? currentSelectedUpstream : .systemDefault
+        applyProbeMode(mode)
+    }
+
+    @objc private func dnsUpstreamChanged(_ sender: NSPopUpButton) {
+        let upstream: NextDnsProbeMode = (sender.indexOfSelectedItem == 1) ? .cloudflare : .nextdns
+        UserDefaults.standard.set(upstream.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+        if nextDnsToggle?.state == .on {
+            applyProbeMode(upstream)
+        }
+    }
+
+    private func applyProbeMode(_ mode: NextDnsProbeMode) {
+        _ = commitProfileId(triggerNewProbe: false)
+        _ = commitDeviceName(triggerNewProbe: false)
+        if mode != .systemDefault {
+            UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+            dnsUpstreamPopup?.selectItem(at: mode == .cloudflare ? 1 : 0)
+        }
+        let encryptedOn = (mode != .systemDefault)
+        nextDnsToggle?.state = encryptedOn ? .on : .off
+        dnsUpstreamPopup?.isEnabled = encryptedOn && !isRunningAction
+        UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.probeMode)
+
+        guard latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate else {
+            triggerProbe()
+            return
+        }
+
+        guard !isRunningAction else { return }
+        isRunningAction = true
+        setControlsEnabled(false)
+
+        service.runDaemonCommand(cmd: "dns", args: [mode.rawValue]) { [weak self] result in
+            guard let self = self else { return }
+            self.isRunningAction = false
+            self.setControlsEnabled(true)
+            if case .failure(let err) = result {
+                self.presentActionError(title: "DNS Switch Failed", message: err.localizedDescription)
+            }
+            self.triggerProbe()
+        }
+    }
+}
