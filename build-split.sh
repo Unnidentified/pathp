@@ -25,7 +25,8 @@ build_one() {
     "build-${ARCH}/src/Modules/AdbPush" \
     "build-${ARCH}/src/Modules/Byper" \
     "build-${ARCH}/src/Modules/Config" \
-    "build-${ARCH}/src/Modules/DnsGate"
+    "build-${ARCH}/src/Modules/DnsGate" \
+    "build-${ARCH}/src/Modules/Paper"
   cp Sources/App/Core/*.swift "build-${ARCH}/src/Core/"
   cp Sources/App/Shared/Adb/*.swift "build-${ARCH}/src/Shared/Adb/"
   cp Sources/App/Modules/Pathcop/*.swift "build-${ARCH}/src/Modules/Pathcop/"
@@ -34,6 +35,7 @@ build_one() {
   cp Sources/App/Modules/Byper/*.swift "build-${ARCH}/src/Modules/Byper/"
   cp Sources/App/Modules/Config/*.swift "build-${ARCH}/src/Modules/Config/"
   cp Sources/App/Modules/DnsGate/*.swift "build-${ARCH}/src/Modules/DnsGate/"
+  cp Sources/App/Modules/Paper/*.swift "build-${ARCH}/src/Modules/Paper/"
 
   swiftc -target "$TARGET" -sdk "$SDK" -O -parse-as-library -module-name pathpExtension \
     -emit-object -o "build-${ARCH}/FinderSync.o" \
@@ -107,6 +109,7 @@ build_one() {
     "build-${ARCH}/src/Modules/Byper/"*.swift \
     "build-${ARCH}/src/Modules/Config/"*.swift \
     "build-${ARCH}/src/Modules/DnsGate/"*.swift \
+    "build-${ARCH}/src/Modules/Paper/"*.swift \
     ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
     -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security \
     ${EXTRA_FRAMEWORKS[@]+"${EXTRA_FRAMEWORKS[@]}"}

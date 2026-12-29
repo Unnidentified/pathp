@@ -9,7 +9,8 @@ let coordinator = AppCoordinator(
         AdbPushWindowController(),
         PathcopModule(),
         ByperModule(),
-        DnsGateModule()
+        DnsGateModule(),
+        PaperModule()
     ],
     utilityModules: [
         ConfigModule()
