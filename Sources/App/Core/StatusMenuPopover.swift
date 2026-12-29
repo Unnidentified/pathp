@@ -42,8 +42,14 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     private var appDeactivateObserver: NSObjectProtocol?
     private var lastClosedByStatusItemAt: CFAbsoluteTime = 0
     private var lastClosedEventTimestamp: TimeInterval?
+    private var isClosing = false
+    private var closeGeneration: UInt64 = 0
 
-    var isShown: Bool { panel.isVisible }
+    private var fadeOutDuration: TimeInterval {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.14
+    }
+
+    var isShown: Bool { panel.isVisible && !isClosing }
 
     override init() {
         panel = StatusMenuPanel(
@@ -79,7 +85,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
 
     func setItems(_ items: [StatusMenuPopoverItem]) {
         let oldMaxY = panel.frame.maxY
-        let wasVisible = panel.isVisible
+        let wasVisible = panel.isVisible && !isClosing
         menuView.setItems(items)
         let size = menuView.preferredSize
         containerView.frame = NSRect(origin: .zero, size: size)
@@ -91,7 +97,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     }
 
     func toggle(relativeTo button: NSStatusBarButton) {
-        if panel.isVisible {
+        if panel.isVisible && !isClosing {
             close()
             return
         }
@@ -103,12 +109,9 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
            let curTs = NSApp.currentEvent?.timestamp,
            abs(curTs - ts) < 0.0001 {
             lastClosedEventTimestamp = nil
-            lastClosedByStatusItemAt = 0
             return
         }
         if CFAbsoluteTimeGetCurrent() - lastClosedByStatusItemAt < 0.25 {
-            lastClosedEventTimestamp = nil
-            lastClosedByStatusItemAt = 0
             return
         }
         lastClosedEventTimestamp = nil
@@ -117,6 +120,10 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     }
 
     func show(relativeTo button: NSStatusBarButton) {
+        closeGeneration &+= 1
+        isClosing = false
+        panel.alphaValue = 1
+        panel.ignoresMouseEvents = false
         lastClosedByStatusItemAt = 0
         lastClosedEventTimestamp = nil
         anchorButton = button
@@ -167,8 +174,8 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
         installDismissMonitors()
     }
 
-    func close() {
-        let wasVisible = panel.isVisible || anchorPopover.isShown
+    func close(immediate: Bool = false) {
+        let wasVisible = (panel.isVisible && !isClosing) || anchorPopover.isShown
         if wasVisible,
            let buttonWindow = anchorButton?.window,
            buttonWindow.frame.insetBy(dx: -4, dy: -2).contains(NSEvent.mouseLocation) {
@@ -176,17 +183,45 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
             lastClosedEventTimestamp = NSApp.currentEvent?.timestamp
         }
         removeDismissMonitors()
-        if panel.isVisible {
-            panel.orderOut(nil)
-        }
         if anchorPopover.isShown {
             anchorPopover.close()
         }
         menuView.resetSelection()
+        if immediate || fadeOutDuration == 0 {
+            closeGeneration &+= 1
+            isClosing = false
+            panel.alphaValue = 1
+            panel.ignoresMouseEvents = false
+            if panel.isVisible {
+                panel.orderOut(nil)
+            }
+            return
+        }
+        guard panel.isVisible && !isClosing else { return }
+        isClosing = true
+        closeGeneration &+= 1
+        let gen = closeGeneration
+        let duration = fadeOutDuration
+        panel.ignoresMouseEvents = true
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self = self, self.closeGeneration == gen else { return }
+                self.isClosing = false
+                if self.panel.isVisible {
+                    self.panel.orderOut(nil)
+                }
+                self.panel.alphaValue = 1
+                self.panel.ignoresMouseEvents = false
+            }
+        })
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if panel.isVisible {
+        if panel.isVisible && !isClosing {
             close()
         }
     }
@@ -194,7 +229,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     private func installDismissMonitors() {
         removeDismissMonitors()
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard let self = self, self.panel.isVisible else { return event }
+            guard let self = self, self.panel.isVisible && !self.isClosing else { return event }
             if event.window === self.panel {
                 return event
             }
@@ -214,11 +249,11 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
             return event
         }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self, self.panel.isVisible else { return }
+            guard let self = self, self.panel.isVisible && !self.isClosing else { return }
             self.close()
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self, self.panel.isVisible else { return event }
+            guard let self = self, self.panel.isVisible && !self.isClosing else { return event }
             if self.menuView.handleKeyDown(event) {
                 return nil
             }
@@ -229,7 +264,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self = self, self.panel.isVisible else { return }
+            guard let self = self, self.panel.isVisible && !self.isClosing else { return }
             self.close()
         }
     }
