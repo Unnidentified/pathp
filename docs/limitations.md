@@ -31,6 +31,12 @@ The known limits of pathp, grouped by area. A few of these are deliberate trade-
 - **Standalone coexistence.** Do not run standalone `byper.app` and pathp's `byper` module at the same time. If standalone `byper.app` is already running, `pathp` avoids a duplicate battery pill and shows `standalone app running` in **Config**. Running `brew uninstall --cask byper` removes `/usr/local/bin/byper`, after which pathp's module will show `CLI setup needed` until reinstalled.
 - **Building `arm64` requires the macOS 26+ SDK.** `byper`'s Liquid Glass popover uses `.glassEffect(...)` (with a solid dark fallback at runtime on macOS 11 through 25). Building the `x86_64` bundle works on macOS 15+ SDKs.
 
+## dnsgate module
+
+- **Requires a one-time LaunchDaemon install.** Managing a `utun` interface and binding `127.0.0.1:53` requires root privileges, so `dnsgate` installs `cfwarpd` via `dnsgate-daemon-installer` on first setup (`AuthorizationExecuteWithPrivileges`, supporting Touch ID). After setup, toggling WARP or switching DNS runs over `/var/run/pathp-dnsgate.sock` with no prompts.
+- **Official Cloudflare WARP coexistence.** If Cloudflare WARP's background daemon (`com.cloudflare.1dot1dot1dot1.macos.warp.daemon`) is loaded when installing `dnsgate`, the installer stops and unloads it so the two `utun` tunnels do not conflict.
+- **Building requires Go.** Compiling `Vendor/cfwarpd` in `build.sh` and `build-split.sh` requires Go 1.26+ (`Vendor/cfwarpd/go.mod`).
+
 ## Testing
 
-- **Some things are only verified by hand.** The offline unit tests in `Tests/run-tests.swift` cover adbpull parsing, NTFS scanning, pull planning and manifest comparison, and CI verifies builds and signatures (`macos-15-intel` for `x86_64`, `macos-latest` for `arm64`). The Finder right-click interface, real USB phone transfers, macOS 11/12 runtime, native Intel Mac runtime, and fresh SIP-enabled admin prompt flow still need manual testing on hardware.
+- **Some things are only verified by hand.** The offline unit tests in `Tests/run-tests.swift` cover `adbpull` parsing, NTFS scanning, pull planning, manifest comparison, and `dnsgate` config/probe parsing, and CI verifies builds and signatures (`macos-15-intel` for `x86_64`, `macos-latest` for `arm64`). The Finder right-click interface, real USB phone transfers, macOS 11/12 runtime, native Intel Mac runtime, live `utun`/DoH daemon switching, and fresh SIP-enabled admin prompt flow still need manual testing on hardware.

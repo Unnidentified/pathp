@@ -18,10 +18,11 @@ Then add the new version at the top of [changelog.md](changelog.md), written in 
 These are the conventions already used across the repo and its releases. Keep them consistent, in the docs as much as in the artifacts:
 
 - **Versions are plain dotted numbers, with no `v` prefix.** The tag, the release title, the changelog heading, the DMG names and the screenshot folder all use the same form: `2.2`, `pathp-2.2-arm64.dmg`, `assets/releases/2.2/`. Write `2.2`, not `v2.2`, in headings, titles and filenames.
-- **`CFBundleVersion` is a plain integer that only goes up.** It is the build number behind the version, currently `8` for 2.3. Bump it on every release, even when the version number itself barely moves.
+- **`CFBundleVersion` is a plain integer that only goes up.** It is the build number behind the version, currently `9` for 2.4. Bump it on every stable release, even when the version number itself barely moves. Pre-releases (`-rc<N>`) keep `Info.plist`, `release.sh`, and `Casks/pathp.rb` on the latest stable version until the final release ships.
 - **Release asset filenames are lowercase.** The checksum file is `sha256sums.txt`, always lowercase, never `SHA256SUMS.txt`. The DMGs follow the same rule: `pathp-<version>-arm64.dmg` and `pathp-<version>-intel.dmg`, and release screenshots are lowercase names like `menubar.png` and `pathcop.png`. The one historical exception is the 2.0 changelog entry, which keeps the uppercase name that release actually shipped with.
 - **Numbers in lists are written `1.`, `2.`, `3.`** in the docs, restarting at 1 for each separate list. Steps a person follows in order get numbers. Everything else gets bullets.
 - **Design and archive numbers keep their original names.** The icon designs `04 Slate Minimal` and `08 03 slate screen`, and folders like `assets/icons/pure_combos_12/`, keep the numbering from the exploration rounds so the archive stays traceable. See [icons.md](icons.md).
+- **Pre-releases (`-rc<N>`) are cumulative.** Each pre-release carries all user-visible changes, visual rows (when used), and merged PR entries from earlier `-rc` tags on that release line, plus everything added since the previous `-rc` (comparing from the last stable tag, for example `2.4...2.5-rc2`). If new feature work expands a patch pre-release into a minor release before shipping (for example `2.4.1-rc1` expanding into `2.5`), rename/re-tag the earlier pre-release onto the new minor line (`2.5-rc1` on the original commit with renamed `2.5-rc1` DMGs, removing `2.4.1-rc1`) before publishing `2.5-rc2`.
 
 ## The release description template
 
@@ -50,7 +51,7 @@ How to fill it in:
 - **app:** is what a user of the app would notice: features, fixes and behavior changes, in plain words, each linked to its PR. Leave out pure repo housekeeping here.
 - **Visual evidence goes in the middle**, between `app:` and `repo:`, whenever a change is visual or a screenshot helps explain it. Put the screenshots in `assets/releases/<version>/` in this repo (or reuse an existing upstream cutout URL when one already lives there, such as `byper`'s `docs/ui/popover-cutout.png`) and link them with raw GitHub URLs. Keep the native macOS window drop shadow and breathing room around each window capture (do **not** pass `-o` to `screencapture`; capture frontmost with `screencapture -l <window-id>`, then trim outer transparent space around `alpha > 60` with `18px` padding on windows and `16px` on menu bar popups, giving roughly `34/18/34/70` px margin around the window edge).
 - **Visual placement and balance:** never leave a single image alone in its own row. Pair images in 2-column rows, or group 3 related images into one balanced 3-column row with widths tuned so rendered heights match (for example `width="280"` for windows beside `width="215"` for a taller popover cutout, around `width="212"` for a menu bar dropdown, and `width="400"` to `440` for 2-column window comparisons). Put newer feature visuals above older before/after comparison rows, and remove unused image files from `assets/releases/<version>/`. If a release has nothing visual to show, drop the `</br>` and the table entirely rather than leaving an empty section.
-- **Graduating from a pre-release (`rc`):** copy the pre-release's `app:` bullets, visual comparison tables, and `repo:` entries verbatim into the final release first, then layer the new changes and new visual rows on top (with new visual rows placed above the older comparison rows).
+- **Cumulative pre-releases and graduating from `rc`:** every pre-release (`-rc1`, `-rc2`, ...) and the final release carry the earlier pre-release's `app:` bullets, visual comparison tables (if any), and `repo:` entries verbatim first, then layer the new changes and new visual rows on top (with new visual rows placed above the older comparison rows).
 - **repo:** is the complete list of merged PRs in the release, docs and chore PRs included, in the `* <title> by @Unnidentified in [#<PR>](...)` format GitHub generates.
 - **Full Changelog** is the compare link from the previous version to this one, as a blockquote at the very end.
 
@@ -65,14 +66,14 @@ bash -n build.sh build-split.sh release.sh scripts/render-cask.sh scripts/sync-b
 python3 scripts/check-style.py
 SDK=$(xcrun --show-sdk-path)
 mkdir -p build
-swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Tests/run-tests.swift
+swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Tests/run-tests.swift
 ./build/run-tests
 ./build.sh
 ./build-split.sh
 codesign -v --deep --strict pathp.app pathp-arm.app pathp-intel.app
 ```
 
-When bumping the vendored `Unnidentified/byper` release before cutting a release, run `./scripts/sync-byper.sh <tag>` and verify `Vendor/byper/UPSTREAM.json` and `python3 scripts/check-style.py`. On `arm64`, `build-split.sh` requires the macOS 26+ SDK (matching `macos-latest` in CI and `build.yml`) and verifies `AppIntents` is weak-linked and bundled executables remain non-SUID (`0755`).
+Building `Vendor/cfwarpd` requires Go 1.26+ (`Vendor/cfwarpd/go.mod`). When bumping the vendored `Unnidentified/byper` release before cutting a release, run `./scripts/sync-byper.sh <tag>` and verify `Vendor/byper/UPSTREAM.json` and `python3 scripts/check-style.py`. On `arm64`, `build-split.sh` requires the macOS 26+ SDK (matching `macos-latest` in CI and `build.yml`) and verifies `AppIntents` is weak-linked and bundled executables remain non-SUID (`0755`).
 
 ## Publishing
 

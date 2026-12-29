@@ -7,6 +7,7 @@ Thank you for helping improve pathp. Please read [docs/handoff.md](docs/handoff.
 - macOS 11.0 or newer (Apple Silicon or Intel).
 - Xcode Command Line Tools (`xcode-select --install`). No full Xcode project is needed.
 - Python 3 for the style check.
+- Go 1.26 or newer (`Vendor/cfwarpd/go.mod`) for building the embedded `cfwarpd` daemon.
 
 ## Building and Checking Locally
 
@@ -15,7 +16,7 @@ bash -n build.sh build-split.sh release.sh scripts/render-cask.sh scripts/sync-b
 python3 scripts/check-style.py
 SDK=$(xcrun --show-sdk-path)
 mkdir -p build
-swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Tests/run-tests.swift && ./build/run-tests
+swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Tests/run-tests.swift && ./build/run-tests
 ./build-split.sh
 codesign -v --deep --strict pathp-arm.app pathp-intel.app
 ```
@@ -36,7 +37,7 @@ codesign -v --deep --strict pathp-arm.app pathp-intel.app
 ## Hard Constraints
 
 - Keep the macOS 11.0 floor in `build.sh`, `build-split.sh`, `release.sh`, and both `Info.plist` files. Gate newer APIs (such as `SMAppService`) behind `#available`.
-- Keep `pathp.app` free of third-party runtime dependencies and network access.
+- Keep `pathp.app` free of third-party runtime package dependencies (only `dnsgate` probes Cloudflare trace / NextDNS / DoH when its window is open).
 - Keep the FinderSync extension safe on right-click: no per-volume `stat()` or symlink resolution on the menu path, and never invoke `adb` inside the sandboxed extension.
 - Never silently raise or remove the safety caps on tree depth, entry count, or clipboard content size.
 - Never delete or modify source files on a connected Android device.
