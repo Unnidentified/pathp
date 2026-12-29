@@ -11,7 +11,7 @@ pathp ("path, paste": copy from a place, place in another) is a small native mac
 - **pathcop** adds Copy Path, Copy Tree, Copy Contents and Copy Filename to Finder's right-click menu. It is a sandboxed Finder Sync extension (`Sources/App/Modules/Pathcop/` for the settings window, `Sources/Ext/` for the extension itself).
 - **dnsgate** (`Sources/App/Modules/DnsGate/`, `Vendor/cfwarpd/`) embeds the Go `cfwarpd` LaunchDaemon (`usque` MASQUE `utun` tunnel plus `dnsproxy` local DoH on `127.0.0.1:53`), paired with NextDNS profile/device config, live Cloudflare trace and NextDNS probing, and a `Details` status/log sheet.
 - **Config** (`Sources/App/Modules/Config/`) is the small settings window: Modules selector (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `byper`), App icon (Auto, Dark or Light) and Start on login. It also keeps the Dock icon looking right in dark mode.
-- **byper** (`Sources/App/Modules/Byper/`, Apple Silicon only) hosts the vendored `Unnidentified/byper` module (`Vendor/byper/`, `3.3.2-rc.2` in pre-releases, `3.3.0` in `2.4`) with its own separate battery pill and popover. Intel builds compile a disabled `Apple Silicon only` placeholder stub.
+- **byper** (`Sources/App/Modules/Byper/`, Apple Silicon only) hosts the vendored `Unnidentified/byper` module (`Vendor/byper/`, `3.3.2-rc.3` in pre-releases, `3.3.0` in `2.4`) with its own separate battery pill and popover. Intel builds compile a disabled `Apple Silicon only` placeholder stub.
 
 The menu bar menu is `adbpull`, `adbpush`, `pathcop`, `dnsgate`, a separator, `Config`, then `Quit all` (`byper` stays out of the dropdown and uses its own battery pill). Passing `--module <id>` (or `PATHP_MODULE=<id>`) opens a specific module directly on launch for local testing. Each tool has its own window, and closing one window does not stop the other tools. Shared `adb` helpers (device detection, remote browser, hashing, pure logic) live in `Sources/App/Shared/Adb/`.
 
@@ -40,6 +40,8 @@ These are the ones that protect users or keep the app working. Please do not rel
 - Keep the Finder right-click menu fast and non-blocking. No per-volume `stat()` or symlink resolution on the menu path, and keep the safety caps in `FinderSync.swift`.
 - Keep all `adb` subprocess work inside the host app (`Sources/App/Shared/Adb/`, `Sources/App/Modules/AdbPull/`, `Sources/App/Modules/AdbPush/`). The sandboxed Finder extension (`Sources/Ext/`) must never run `adb`.
 - Keep the modules under `Sources/App/Modules/` isolated behind `AppModule` in `Sources/App/Core/`. Modules should not reach into each other directly; `AppCoordinator` owns which modules are enabled (`module.<id>.enabled`) and shared `adb` code lives in `Sources/App/Shared/Adb/`.
+
+- Every time vendored `byper` is updated in `pathp` (`Vendor/byper/`), apply the exact same changes to the `Unnidentified/byper` repo as well, tag/release them there, and re-sync with `./scripts/sync-byper.sh <tag>` so `Vendor/byper/` never drifts from upstream.
 
 **Compatibility**
 
