@@ -3,14 +3,20 @@ import Cocoa
 struct StatusMenuPopoverItem {
     let title: String
     let isSeparator: Bool
+    let hasStatusSlot: Bool
+    let isRunning: Bool
     let action: (() -> Void)?
 
+    static func module(_ title: String, isRunning: Bool, handler: @escaping () -> Void) -> StatusMenuPopoverItem {
+        StatusMenuPopoverItem(title: title, isSeparator: false, hasStatusSlot: true, isRunning: isRunning, action: handler)
+    }
+
     static func action(_ title: String, handler: @escaping () -> Void) -> StatusMenuPopoverItem {
-        StatusMenuPopoverItem(title: title, isSeparator: false, action: handler)
+        StatusMenuPopoverItem(title: title, isSeparator: false, hasStatusSlot: false, isRunning: false, action: handler)
     }
 
     static var separator: StatusMenuPopoverItem {
-        StatusMenuPopoverItem(title: "", isSeparator: true, action: nil)
+        StatusMenuPopoverItem(title: "", isSeparator: true, hasStatusSlot: false, isRunning: false, action: nil)
     }
 }
 
@@ -51,6 +57,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -71,11 +78,16 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     }
 
     func setItems(_ items: [StatusMenuPopoverItem]) {
+        let oldMaxY = panel.frame.maxY
+        let wasVisible = panel.isVisible
         menuView.setItems(items)
         let size = menuView.preferredSize
         containerView.frame = NSRect(origin: .zero, size: size)
         containerView.layoutMenuView(size: size)
         panel.setContentSize(size)
+        if wasVisible {
+            panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: oldMaxY))
+        }
     }
 
     func toggle(relativeTo button: NSStatusBarButton) {
@@ -251,7 +263,10 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
 // macOS 11 to 25.
 private final class StatusMenuContainerView: NSView {
     private let cornerRadius: CGFloat = 10
+    private let shellTintColor = NSColor(srgbRed: 0.204, green: 0.208, blue: 0.200, alpha: 0.48)
+    private let fallbackTintColor = NSColor(srgbRed: 0.204, green: 0.208, blue: 0.200, alpha: 0.42)
     private var backdropView: NSView?
+    private var fallbackTintView: NSView?
     private weak var menuView: NSView?
     private var usesGlass = false
 
@@ -276,6 +291,9 @@ private final class StatusMenuContainerView: NSView {
             if glass.responds(to: NSSelectorFromString("setStyle:")) {
                 glass.setValue(0, forKey: "style")
             }
+            if glass.responds(to: NSSelectorFromString("setTintColor:")) {
+                glass.setValue(shellTintColor, forKey: "tintColor")
+            }
             addSubview(glass)
             backdropView = glass
             usesGlass = true
@@ -295,6 +313,12 @@ private final class StatusMenuContainerView: NSView {
         visual.layer?.masksToBounds = true
         visual.layer?.borderWidth = 0.5
         visual.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+        let tintOverlay = NSView(frame: bounds)
+        tintOverlay.autoresizingMask = [.width, .height]
+        tintOverlay.wantsLayer = true
+        tintOverlay.layer?.backgroundColor = fallbackTintColor.cgColor
+        visual.addSubview(tintOverlay)
+        fallbackTintView = tintOverlay
         addSubview(visual)
         backdropView = visual
     }
@@ -313,6 +337,7 @@ private final class StatusMenuContainerView: NSView {
     func layoutMenuView(size: NSSize) {
         let rect = NSRect(origin: .zero, size: size)
         backdropView?.frame = rect
+        fallbackTintView?.frame = rect
         menuView?.frame = rect
     }
 
@@ -331,6 +356,9 @@ private final class StatusMenuListView: NSView {
     private let rowHeight: CGFloat = 24
     private let sepHeight: CGFloat = 11
     private let minWidth: CGFloat = 86
+    private let statusIconSize: CGFloat = StatusMenuRowButton.statusIconSize
+    private let statusIconGap: CGFloat = 9
+    private let statusIconRightPad: CGFloat = 8
     private let font = NSFont.menuFont(ofSize: 13)
 
     private var items: [StatusMenuPopoverItem] = []
@@ -344,8 +372,15 @@ private final class StatusMenuListView: NSView {
     override var isFlipped: Bool { true }
 
     func setItems(_ newItems: [StatusMenuPopoverItem]) {
+        let prevHighlight = highlightedIndex
+        let sameStructure = (items.count == newItems.count) && zip(items, newItems).allSatisfy {
+            $0.isSeparator == $1.isSeparator && $0.title == $1.title && $0.hasStatusSlot == $1.hasStatusSlot
+        }
         items = newItems
         rebuild()
+        if sameStructure, let prev = prevHighlight {
+            setHighlightedIndex(prev)
+        }
     }
 
     func resetSelection() {
@@ -370,12 +405,16 @@ private final class StatusMenuListView: NSView {
         highlightedIndex = nil
 
         let attrs: [NSAttributedString.Key: Any] = [.font: font]
-        var maxTextWidth: CGFloat = 0
+        var maxRowInnerWidth: CGFloat = 0
         for item in items where !item.isSeparator {
-            let w = (item.title as NSString).size(withAttributes: attrs).width
-            if w > maxTextWidth { maxTextWidth = w }
+            let textW = (item.title as NSString).size(withAttributes: attrs).width
+            let rightPart = item.hasStatusSlot
+                ? (statusIconGap + statusIconSize + statusIconRightPad)
+                : rowPadX
+            let rowNeeded = rowPadX + textW + rightPart
+            if rowNeeded > maxRowInnerWidth { maxRowInnerWidth = rowNeeded }
         }
-        let width = max(minWidth, ceil(maxTextWidth + outerPadX * 2 + rowPadX * 2))
+        let width = max(minWidth, ceil(maxRowInnerWidth + outerPadX * 2))
 
         var y = outerPadY
         for (idx, item) in items.enumerated() {
@@ -391,6 +430,9 @@ private final class StatusMenuListView: NSView {
                     title: item.title,
                     font: font,
                     padX: rowPadX,
+                    hasStatusSlot: item.hasStatusSlot,
+                    isRunning: item.isRunning,
+                    iconRightPad: statusIconRightPad,
                     frame: NSRect(x: outerPadX, y: y, width: width - outerPadX * 2, height: rowHeight)
                 )
                 btn.onHover = { [weak self] inside in
@@ -481,7 +523,25 @@ private final class StatusMenuListView: NSView {
 }
 
 private final class StatusMenuRowButton: NSView {
+    static let statusIconSize: CGFloat = 14
+    private static let runningCheckmarkImage: NSImage? = {
+        let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
+        guard let sym = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(cfg) else {
+            return nil
+        }
+        let img = NSImage(size: sym.size, flipped: false) { rect in
+            sym.draw(in: rect)
+            NSColor.white.setFill()
+            rect.fill(using: .sourceIn)
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }()
+
     private let label = NSTextField(labelWithString: "")
+    private var statusImageView: NSImageView?
     private let padX: CGFloat
     private var tracking: NSTrackingArea?
     private var isHighlighted = false
@@ -489,7 +549,15 @@ private final class StatusMenuRowButton: NSView {
     var onHover: ((Bool) -> Void)?
     var onPress: (() -> Void)?
 
-    init(title: String, font: NSFont, padX: CGFloat, frame: NSRect) {
+    init(
+        title: String,
+        font: NSFont,
+        padX: CGFloat,
+        hasStatusSlot: Bool,
+        isRunning: Bool,
+        iconRightPad: CGFloat,
+        frame: NSRect
+    ) {
         self.padX = padX
         super.init(frame: frame)
         wantsLayer = true
@@ -505,12 +573,37 @@ private final class StatusMenuRowButton: NSView {
         label.lineBreakMode = .byClipping
         label.alignment = .left
         let textH = ceil(font.ascender - font.descender + font.leading)
-        label.frame = NSRect(x: padX - 1, y: floor((frame.height - textH) / 2), width: frame.width - padX + 1, height: textH)
+        let rightReserved = hasStatusSlot ? (iconRightPad + Self.statusIconSize + 4) : 0
+        let labelX = padX - 1
+        label.frame = NSRect(
+            x: labelX,
+            y: floor((frame.height - textH) / 2),
+            width: max(0, frame.width - labelX - rightReserved),
+            height: textH
+        )
         addSubview(label)
+
+        if hasStatusSlot {
+            let iconSize = Self.statusIconSize
+            let iv = NSImageView(frame: NSRect(
+                x: frame.width - iconRightPad - iconSize,
+                y: floor((frame.height - iconSize) / 2),
+                width: iconSize,
+                height: iconSize
+            ))
+            iv.imageScaling = .scaleProportionallyDown
+            iv.image = Self.runningCheckmarkImage
+            iv.isHidden = !isRunning
+            addSubview(iv)
+            self.statusImageView = iv
+        }
 
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
         setAccessibilityLabel(title)
+        if hasStatusSlot {
+            setAccessibilityValue(isRunning ? "running" : "stopped")
+        }
         refreshColors()
     }
 

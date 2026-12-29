@@ -289,6 +289,43 @@ final class DnsGateProbeService {
         }
     }
 
+    func fetchDaemonStatus(completion: @escaping (CfWarpDaemonStatus?) -> Void) {
+        probeQueue.async {
+            let state = Self.currentDaemonInstallState()
+            guard state == .ready || state == .needsUpdate,
+                  case .success(let rep) = Self.sendSocketCommandSync(cmd: "status", timeoutSec: 1) else {
+                DispatchQueue.main.async {
+                    completion(nil)
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                completion(rep.status)
+            }
+        }
+    }
+
+    func stopTunnelAndResetDns(completion: ((CfWarpDaemonStatus?) -> Void)? = nil) {
+        controlQueue.async {
+            let state = Self.currentDaemonInstallState()
+            guard state == .ready || state == .needsUpdate else {
+                DispatchQueue.main.async {
+                    completion?(nil)
+                }
+                return
+            }
+            _ = Self.sendSocketCommandSync(cmd: "dns", args: ["default"], timeoutSec: 8)
+            _ = Self.sendSocketCommandSync(cmd: "stop", timeoutSec: 8)
+            var latestStatus: CfWarpDaemonStatus?
+            if case .success(let rep) = Self.sendSocketCommandSync(cmd: "status", timeoutSec: 2) {
+                latestStatus = rep.status
+            }
+            DispatchQueue.main.async {
+                completion?(latestStatus)
+            }
+        }
+    }
+
     func readConfiguredNextDnsSettings(completion: @escaping (_ configExists: Bool, _ profileId: String?, _ deviceName: String?) -> Void) {
         probeQueue.async {
             let cfgPath = Self.configFileURL().path

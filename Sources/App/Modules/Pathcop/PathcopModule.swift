@@ -9,7 +9,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
     private var window: NSWindow?
     private let extID = "com.gefaass.pathp.ext"
-    private var extensionStopped = false
+    private var extensionStopped = true
 
     private let prefsDir = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/pathp", isDirectory: true)
@@ -40,6 +40,10 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
     var isWindowVisible: Bool {
         window?.isVisible == true
+    }
+
+    var isModuleRunning: Bool {
+        !extensionStopped || isWindowVisible
     }
 
     func start() {
@@ -73,9 +77,11 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         if let existing = window {
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
+            onWindowStateChanged?()
             return
         }
         buildWindow()
+        onWindowStateChanged?()
     }
 
     func stopForAppTermination(isSystemShutdown: Bool) {
@@ -102,6 +108,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
     private func enableExtension() {
         extensionStopped = false
         runTool("/usr/bin/pluginkit", ["-e", "use", "-i", extID])
+        onWindowStateChanged?()
     }
 
     private func disableAndStopExtension(wait: Bool) {

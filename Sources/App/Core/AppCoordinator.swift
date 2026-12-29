@@ -117,7 +117,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
         for module in primaryModules {
             module.onWindowStateChanged = { [weak self] in
-                self?.syncActivationPolicy()
+                self?.handleModuleStateChanged()
             }
             if isPrimaryModuleEnabled(module.moduleId) {
                 module.start()
@@ -204,7 +204,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         }
         for module in enabledPrimary {
             let id = module.moduleId
-            items.append(.action(module.menuTitle) { [weak self] in
+            items.append(.module(module.menuTitle, isRunning: module.isModuleRunning) { [weak self] in
                 self?.openModule(id: id)
             })
         }
@@ -223,6 +223,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         return items
     }
 
+    private func handleModuleStateChanged() {
+        syncActivationPolicy()
+        rebuildMenus()
+    }
     private func rebuildMenus() {
         statusMenuPopover?.setItems(statusMenuPopoverItems())
         if let appMenu = appMainMenu {
@@ -248,6 +252,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
     @objc private func toggleStatusMenuPopover(_ sender: AnyObject?) {
         guard let btn = statusItem?.button, let popover = statusMenuPopover else { return }
+        if !popover.isShown {
+            popover.setItems(statusMenuPopoverItems())
+        }
         popover.toggle(relativeTo: btn)
     }
 

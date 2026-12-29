@@ -12,6 +12,7 @@ protocol AppModule: AnyObject {
     var isSupportedOnCurrentHost: Bool { get }
     var statusNote: String? { get }
     var onWindowStateChanged: (() -> Void)? { get set }
+    var isModuleRunning: Bool { get }
 
     func start()
     func showWindow()
@@ -29,6 +30,7 @@ extension AppModule {
     var showInCoordinatorMenu: Bool { true }
     var isSupportedOnCurrentHost: Bool { true }
     var statusNote: String? { nil }
+    var isModuleRunning: Bool { isWindowVisible || hasActiveWork }
     func enableModule() {}
     func disableModule() {}
     func cancelActiveWork() {}
