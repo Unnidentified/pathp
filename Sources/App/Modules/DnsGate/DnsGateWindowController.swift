@@ -92,6 +92,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     func showWindow() {
         NSApp.setActivationPolicy(.regular)
         if let existing = window {
+            WindowPinHelper.sync(window: existing, moduleId: moduleId)
             suppressInitialAutofocus = true
             existing.makeKeyAndOrderFront(nil)
             existing.makeFirstResponder(nil)
@@ -275,6 +276,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         w.appearance = NSAppearance(named: .darkAqua)
         w.delegate = self
         w.isReleasedWhenClosed = false
+        WindowPinHelper.attach(to: w, moduleId: moduleId)
         w.center()
 
         let cv = w.contentView!

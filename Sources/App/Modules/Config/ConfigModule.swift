@@ -68,6 +68,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
     func showWindow() {
         NSApp.setActivationPolicy(.regular)
         if let existing = window {
+            WindowPinHelper.sync(window: existing, moduleId: moduleId)
             iconModeControl?.selectedSegment = currentIconMode.segmentIndex
             loginCheckbox?.state = isLoginItem() ? .on : .off
             syncModuleCheckboxes()
@@ -115,6 +116,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         w.title = "Config"
         w.delegate = self
         w.isReleasedWhenClosed = false
+        WindowPinHelper.attach(to: w, moduleId: moduleId)
 
         let cv = ConfigFlippedView(frame: NSRect(x: 0, y: 0, width: 360, height: 180))
         w.contentView = cv

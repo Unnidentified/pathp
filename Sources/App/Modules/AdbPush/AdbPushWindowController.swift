@@ -75,6 +75,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
     func showWindow() {
         NSApp.setActivationPolicy(.regular)
         if let existing = window {
+            WindowPinHelper.sync(window: existing, moduleId: moduleId)
             clearInitialFocus(for: existing)
             existing.makeKeyAndOrderFront(nil)
             existing.makeFirstResponder(nil)
@@ -209,6 +210,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         w.appearance = NSAppearance(named: .darkAqua)
         w.delegate = self
         w.isReleasedWhenClosed = false
+        WindowPinHelper.attach(to: w, moduleId: moduleId)
         w.center()
 
         let cv = w.contentView!
