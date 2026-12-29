@@ -1,5 +1,9 @@
 import Cocoa
 
+private final class PathcopFlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 // Isolated pathcop module: owns FinderSync extension lifecycle, prefs.json
 // sharing/migration, and the pathcop settings window.
 final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
@@ -23,7 +27,14 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         var copyTree: Bool = true
         var copyContents: Bool = true
         var copyFilename: Bool = true
+        var pathQuoteSpaces: Bool = true
+        var pathMultiline: Bool = false
+        var treeIncludeDates: Bool = true
+        var treeIncludeHidden: Bool = false
+        var contentsMarkdownFences: Bool = true
+        var contentsIncludeHidden: Bool = false
         var filenameKeepExtension: Bool = true
+        var filenameMultiline: Bool = false
 
         init() {}
 
@@ -34,9 +45,32 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
             self.copyTree = (try? c.decode(Bool.self, forKey: .copyTree)) ?? true
             self.copyContents = (try? c.decode(Bool.self, forKey: .copyContents)) ?? true
             self.copyFilename = (try? c.decode(Bool.self, forKey: .copyFilename)) ?? true
+            self.pathQuoteSpaces = (try? c.decode(Bool.self, forKey: .pathQuoteSpaces)) ?? true
+            self.pathMultiline = (try? c.decode(Bool.self, forKey: .pathMultiline)) ?? false
+            self.treeIncludeDates = (try? c.decode(Bool.self, forKey: .treeIncludeDates)) ?? true
+            self.treeIncludeHidden = (try? c.decode(Bool.self, forKey: .treeIncludeHidden)) ?? false
+            self.contentsMarkdownFences = (try? c.decode(Bool.self, forKey: .contentsMarkdownFences)) ?? true
+            self.contentsIncludeHidden = (try? c.decode(Bool.self, forKey: .contentsIncludeHidden)) ?? false
             self.filenameKeepExtension = (try? c.decode(Bool.self, forKey: .filenameKeepExtension)) ?? true
+            self.filenameMultiline = (try? c.decode(Bool.self, forKey: .filenameMultiline)) ?? false
         }
     }
+
+    private struct OptionRowUI {
+        let key: String
+        let arrowButton: NSButton
+        let mainCheckbox: NSButton
+        let submenuContainer: NSView
+        let subCheckboxes: [NSButton]
+        let submenuHeight: CGFloat
+    }
+
+    private var titleLabel: NSTextField!
+    private var optionRows: [OptionRowUI] = []
+    private var expandedRows: Set<String> = []
+    private var hintLabel: NSTextField!
+    private var quitButton: NSButton!
+    private var layoutGeneration = 0
 
     var isWindowVisible: Bool {
         window?.isVisible == true
@@ -75,6 +109,14 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
             enableExtension()
         }
         if let existing = window {
+            let wasHidden = !existing.isVisible
+            if wasHidden {
+                expandedRows.removeAll()
+                syncControlsFromPrefs()
+                layoutWindow(animated: false, toggledKey: nil)
+            } else {
+                syncControlsFromPrefs()
+            }
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             onWindowStateChanged?()
@@ -93,6 +135,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
     }
 
     func windowWillClose(_ notification: Notification) {
+        expandedRows.removeAll()
         window?.orderOut(nil)
         onWindowStateChanged?()
     }
@@ -151,9 +194,60 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         )
     }
 
+    private func makeRow(
+        key: String,
+        title: String,
+        subItems: [(id: String, title: String)],
+        in container: NSView
+    ) -> OptionRowUI {
+        let arrow = NSButton(frame: .zero)
+        arrow.bezelStyle = .disclosure
+        arrow.setButtonType(.pushOnPushOff)
+        arrow.title = ""
+        arrow.imagePosition = .imageOnly
+        arrow.state = .off
+        arrow.identifier = NSUserInterfaceItemIdentifier("arrow.\(key)")
+        arrow.target = self
+        arrow.action = #selector(disclosureToggled(_:))
+        arrow.setAccessibilityLabel("Toggle \(title) options")
+        container.addSubview(arrow)
+
+        let main = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggled(_:)))
+        main.identifier = NSUserInterfaceItemIdentifier(key)
+        container.addSubview(main)
+
+        let subContainer = PathcopFlippedView(frame: .zero)
+        subContainer.wantsLayer = true
+        subContainer.layer?.masksToBounds = true
+        subContainer.alphaValue = 0
+        subContainer.isHidden = true
+        container.addSubview(subContainer)
+
+        var subs: [NSButton] = []
+        for (idx, item) in subItems.enumerated() {
+            let cb = NSButton(checkboxWithTitle: item.title, target: self, action: #selector(toggled(_:)))
+            cb.controlSize = .small
+            cb.font = .systemFont(ofSize: 12)
+            cb.identifier = NSUserInterfaceItemIdentifier(item.id)
+            cb.frame = NSRect(x: 0, y: CGFloat(idx) * 21 + 2, width: 244, height: 18)
+            subContainer.addSubview(cb)
+            subs.append(cb)
+        }
+
+        let subHeight = CGFloat(subItems.count) * 21 + 4
+        return OptionRowUI(
+            key: key,
+            arrowButton: arrow,
+            mainCheckbox: main,
+            submenuContainer: subContainer,
+            subCheckboxes: subs,
+            submenuHeight: subHeight
+        )
+    }
+
     private func buildWindow() {
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 324),
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 274),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -161,59 +255,238 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         w.title = "pathcop"
         w.delegate = self
         w.isReleasedWhenClosed = false
-        w.center()
 
-        let prefs = loadPrefs()
+        let root = PathcopFlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 274))
+        w.contentView = root
 
         let title = NSTextField(labelWithString: "Finder menu items")
         title.font = .boldSystemFont(ofSize: 13)
-        title.frame = NSRect(x: 20, y: 278, width: 280, height: 20)
-        w.contentView?.addSubview(title)
+        title.frame = NSRect(x: 20, y: 18, width: 280, height: 20)
+        root.addSubview(title)
+        self.titleLabel = title
 
-        let cp = NSButton(checkboxWithTitle: "Copy Path", target: self, action: #selector(toggled(_:)))
-        cp.frame = NSRect(x: 20, y: 248, width: 280, height: 20)
-        cp.state = prefs.copyPath ? .on : .off
-        cp.identifier = NSUserInterfaceItemIdentifier("copyPath")
-        w.contentView?.addSubview(cp)
-
-        let ct = NSButton(checkboxWithTitle: "Copy Tree", target: self, action: #selector(toggled(_:)))
-        ct.frame = NSRect(x: 20, y: 226, width: 280, height: 20)
-        ct.state = prefs.copyTree ? .on : .off
-        ct.identifier = NSUserInterfaceItemIdentifier("copyTree")
-        w.contentView?.addSubview(ct)
-
-        let cc = NSButton(checkboxWithTitle: "Copy Contents", target: self, action: #selector(toggled(_:)))
-        cc.frame = NSRect(x: 20, y: 204, width: 280, height: 20)
-        cc.state = prefs.copyContents ? .on : .off
-        cc.identifier = NSUserInterfaceItemIdentifier("copyContents")
-        w.contentView?.addSubview(cc)
-
-        let cf = NSButton(checkboxWithTitle: "Copy Filename", target: self, action: #selector(toggled(_:)))
-        cf.frame = NSRect(x: 20, y: 182, width: 280, height: 20)
-        cf.state = prefs.copyFilename ? .on : .off
-        cf.identifier = NSUserInterfaceItemIdentifier("copyFilename")
-        w.contentView?.addSubview(cf)
-
-        let ext = NSButton(checkboxWithTitle: "Filenames keep extension", target: self, action: #selector(toggled(_:)))
-        ext.frame = NSRect(x: 40, y: 160, width: 260, height: 20)
-        ext.state = prefs.filenameKeepExtension ? .on : .off
-        ext.identifier = NSUserInterfaceItemIdentifier("filenameKeepExtension")
-        w.contentView?.addSubview(ext)
+        expandedRows.removeAll()
+        optionRows = [
+            makeRow(
+                key: "copyPath",
+                title: "Copy Path",
+                subItems: [
+                    ("pathQuoteSpaces", "Quote paths with spaces"),
+                    ("pathMultiline", "One path per line")
+                ],
+                in: root
+            ),
+            makeRow(
+                key: "copyTree",
+                title: "Copy Tree",
+                subItems: [
+                    ("treeIncludeDates", "Include modified/created dates"),
+                    ("treeIncludeHidden", "Include hidden files")
+                ],
+                in: root
+            ),
+            makeRow(
+                key: "copyContents",
+                title: "Copy Contents",
+                subItems: [
+                    ("contentsMarkdownFences", "Wrap in Markdown fences"),
+                    ("contentsIncludeHidden", "Include hidden files")
+                ],
+                in: root
+            ),
+            makeRow(
+                key: "copyFilename",
+                title: "Copy Filename",
+                subItems: [
+                    ("filenameKeepExtension", "Keep extension"),
+                    ("filenameMultiline", "One name per line")
+                ],
+                in: root
+            )
+        ]
 
         let hint = NSTextField(wrappingLabelWithString: "Right-click anywhere in Finder. Enable pathp first under System Settings > General > Login Items & Extensions > Finder Extensions.")
-        hint.frame = NSRect(x: 20, y: 60, width: 280, height: 82)
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
-        w.contentView?.addSubview(hint)
+        root.addSubview(hint)
+        self.hintLabel = hint
 
         let quit = NSButton(title: "Quit pathcop", target: self, action: #selector(quitPathcopOnly))
-        quit.frame = NSRect(x: 20, y: 16, width: 120, height: 28)
         quit.bezelStyle = .rounded
-        w.contentView?.addSubview(quit)
+        root.addSubview(quit)
+        self.quitButton = quit
 
         self.window = w
+        syncControlsFromPrefs()
+        layoutWindow(animated: false, toggledKey: nil)
+        w.center()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func syncControlsFromPrefs() {
+        let prefs = loadPrefs()
+        for row in optionRows {
+            let mainEnabled: Bool
+            switch row.key {
+            case "copyPath": mainEnabled = prefs.copyPath
+            case "copyTree": mainEnabled = prefs.copyTree
+            case "copyContents": mainEnabled = prefs.copyContents
+            case "copyFilename": mainEnabled = prefs.copyFilename
+            default: mainEnabled = true
+            }
+            row.mainCheckbox.state = mainEnabled ? .on : .off
+            row.arrowButton.state = expandedRows.contains(row.key) ? .on : .off
+
+            for sub in row.subCheckboxes {
+                let on: Bool
+                switch sub.identifier?.rawValue {
+                case "pathQuoteSpaces": on = prefs.pathQuoteSpaces
+                case "pathMultiline": on = prefs.pathMultiline
+                case "treeIncludeDates": on = prefs.treeIncludeDates
+                case "treeIncludeHidden": on = prefs.treeIncludeHidden
+                case "contentsMarkdownFences": on = prefs.contentsMarkdownFences
+                case "contentsIncludeHidden": on = prefs.contentsIncludeHidden
+                case "filenameKeepExtension": on = prefs.filenameKeepExtension
+                case "filenameMultiline": on = prefs.filenameMultiline
+                default: on = false
+                }
+                sub.state = on ? .on : .off
+                sub.isEnabled = mainEnabled
+            }
+        }
+    }
+
+    private func computeLayoutFrames() -> (
+        contentHeight: CGFloat,
+        arrows: [NSRect],
+        mains: [NSRect],
+        subs: [NSRect],
+        hintFrame: NSRect,
+        quitFrame: NSRect
+    ) {
+        var y: CGFloat = 46
+        var arrows: [NSRect] = []
+        var mains: [NSRect] = []
+        var subs: [NSRect] = []
+
+        for row in optionRows {
+            let expanded = expandedRows.contains(row.key)
+            arrows.append(NSRect(x: 16, y: y + 2, width: 18, height: 18))
+            mains.append(NSRect(x: 36, y: y + 1, width: 264, height: 20))
+            y += 23
+            let subH: CGFloat = expanded ? row.submenuHeight : 0
+            subs.append(NSRect(x: 54, y: y, width: 246, height: subH))
+            y += subH + (expanded ? 4 : 2)
+        }
+
+        y += 8
+        let hintFrame = NSRect(x: 20, y: y, width: 280, height: 60)
+        y += 68
+        let quitFrame = NSRect(x: 20, y: y, width: 120, height: 28)
+        y += 44
+        return (y, arrows, mains, subs, hintFrame, quitFrame)
+    }
+
+    private func layoutWindow(animated: Bool, toggledKey: String?) {
+        guard let w = window else { return }
+        let layout = computeLayoutFrames()
+        let oldFrame = w.frame
+        let targetContentSize = NSSize(width: 320, height: layout.contentHeight)
+        let targetFrameSize = w.frameRect(forContentRect: NSRect(origin: .zero, size: targetContentSize)).size
+        let newOriginY = oldFrame.maxY - targetFrameSize.height
+        let targetWindowFrame = NSRect(
+            x: oldFrame.origin.x,
+            y: newOriginY,
+            width: targetFrameSize.width,
+            height: targetFrameSize.height
+        )
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !animated || reduceMotion {
+            for (idx, row) in optionRows.enumerated() {
+                let expanded = expandedRows.contains(row.key)
+                row.arrowButton.state = expanded ? .on : .off
+                row.arrowButton.frame = layout.arrows[idx]
+                row.mainCheckbox.frame = layout.mains[idx]
+                row.submenuContainer.frame = layout.subs[idx]
+                row.submenuContainer.alphaValue = expanded ? 1 : 0
+                row.submenuContainer.isHidden = !expanded
+            }
+            hintLabel.frame = layout.hintFrame
+            quitButton.frame = layout.quitFrame
+            w.setFrame(targetWindowFrame, display: true)
+            return
+        }
+
+        layoutGeneration += 1
+        let gen = layoutGeneration
+
+        let applyGeometry: () -> Void = { [weak self] in
+            guard let self = self else { return }
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.17
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                ctx.allowsImplicitAnimation = true
+                for (idx, row) in self.optionRows.enumerated() {
+                    let expanded = self.expandedRows.contains(row.key)
+                    row.arrowButton.state = expanded ? .on : .off
+                    row.arrowButton.animator().frame = layout.arrows[idx]
+                    row.mainCheckbox.animator().frame = layout.mains[idx]
+                    row.submenuContainer.animator().frame = layout.subs[idx]
+                }
+                self.hintLabel.animator().frame = layout.hintFrame
+                self.quitButton.animator().frame = layout.quitFrame
+                w.animator().setFrame(targetWindowFrame, display: true)
+            } completionHandler: { [weak self] in
+                guard let self = self, self.layoutGeneration == gen else { return }
+                for row in self.optionRows where !self.expandedRows.contains(row.key) {
+                    row.submenuContainer.isHidden = true
+                }
+            }
+        }
+
+        if let key = toggledKey, let toggledRow = optionRows.first(where: { $0.key == key }) {
+            let expanding = expandedRows.contains(key)
+            if expanding {
+                toggledRow.submenuContainer.alphaValue = 0
+                toggledRow.submenuContainer.isHidden = false
+                applyGeometry()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+                    guard let self = self,
+                          self.layoutGeneration == gen,
+                          self.expandedRows.contains(key) else { return }
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = 0.13
+                        ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        toggledRow.submenuContainer.animator().alphaValue = 1
+                    }
+                }
+            } else {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.06
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    toggledRow.submenuContainer.animator().alphaValue = 0
+                } completionHandler: { [weak self] in
+                    guard let self = self, self.layoutGeneration == gen else { return }
+                    applyGeometry()
+                }
+            }
+        } else {
+            applyGeometry()
+        }
+    }
+
+    @objc private func disclosureToggled(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue,
+              raw.hasPrefix("arrow.") else { return }
+        let key = String(raw.dropFirst("arrow.".count))
+        if expandedRows.contains(key) {
+            expandedRows.remove(key)
+        } else {
+            expandedRows.insert(key)
+        }
+        layoutWindow(animated: true, toggledKey: key)
     }
 
     @objc private func quitPathcopOnly() {
@@ -224,14 +497,23 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
     @objc private func toggled(_ sender: NSButton) {
         var prefs = loadPrefs()
+        let on = sender.state == .on
         switch sender.identifier?.rawValue {
-        case "copyPath": prefs.copyPath = sender.state == .on
-        case "copyTree": prefs.copyTree = sender.state == .on
-        case "copyContents": prefs.copyContents = sender.state == .on
-        case "copyFilename": prefs.copyFilename = sender.state == .on
-        case "filenameKeepExtension": prefs.filenameKeepExtension = sender.state == .on
+        case "copyPath": prefs.copyPath = on
+        case "copyTree": prefs.copyTree = on
+        case "copyContents": prefs.copyContents = on
+        case "copyFilename": prefs.copyFilename = on
+        case "pathQuoteSpaces": prefs.pathQuoteSpaces = on
+        case "pathMultiline": prefs.pathMultiline = on
+        case "treeIncludeDates": prefs.treeIncludeDates = on
+        case "treeIncludeHidden": prefs.treeIncludeHidden = on
+        case "contentsMarkdownFences": prefs.contentsMarkdownFences = on
+        case "contentsIncludeHidden": prefs.contentsIncludeHidden = on
+        case "filenameKeepExtension": prefs.filenameKeepExtension = on
+        case "filenameMultiline": prefs.filenameMultiline = on
         default: break
         }
         savePrefs(prefs)
+        syncControlsFromPrefs()
     }
 }

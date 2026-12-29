@@ -39,18 +39,43 @@ class FinderSync: FIFinderSync {
         return candidates[0]
     }
 
-    private var prefs: (enabled: Bool, copyPath: Bool, copyTree: Bool, copyContents: Bool, copyFilename: Bool, filenameKeepExtension: Bool) {
+    private struct Prefs {
+        var enabled: Bool = true
+        var copyPath: Bool = true
+        var copyTree: Bool = true
+        var copyContents: Bool = true
+        var copyFilename: Bool = true
+        var pathQuoteSpaces: Bool = true
+        var pathMultiline: Bool = false
+        var treeIncludeDates: Bool = true
+        var treeIncludeHidden: Bool = false
+        var contentsMarkdownFences: Bool = true
+        var contentsIncludeHidden: Bool = false
+        var filenameKeepExtension: Bool = true
+        var filenameMultiline: Bool = false
+    }
+
+    private var prefs: Prefs {
         let url = prefsFileURL()
         if let data = try? Data(contentsOf: url),
            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            return ((obj["enabled"] as? Bool) ?? true,
-                    (obj["copyPath"] as? Bool) ?? true,
-                    (obj["copyTree"] as? Bool) ?? true,
-                    (obj["copyContents"] as? Bool) ?? true,
-                    (obj["copyFilename"] as? Bool) ?? true,
-                    (obj["filenameKeepExtension"] as? Bool) ?? true)
+            return Prefs(
+                enabled: (obj["enabled"] as? Bool) ?? true,
+                copyPath: (obj["copyPath"] as? Bool) ?? true,
+                copyTree: (obj["copyTree"] as? Bool) ?? true,
+                copyContents: (obj["copyContents"] as? Bool) ?? true,
+                copyFilename: (obj["copyFilename"] as? Bool) ?? true,
+                pathQuoteSpaces: (obj["pathQuoteSpaces"] as? Bool) ?? true,
+                pathMultiline: (obj["pathMultiline"] as? Bool) ?? false,
+                treeIncludeDates: (obj["treeIncludeDates"] as? Bool) ?? true,
+                treeIncludeHidden: (obj["treeIncludeHidden"] as? Bool) ?? false,
+                contentsMarkdownFences: (obj["contentsMarkdownFences"] as? Bool) ?? true,
+                contentsIncludeHidden: (obj["contentsIncludeHidden"] as? Bool) ?? false,
+                filenameKeepExtension: (obj["filenameKeepExtension"] as? Bool) ?? true,
+                filenameMultiline: (obj["filenameMultiline"] as? Bool) ?? false
+            )
         }
-        return (true, true, true, true, true, true)
+        return Prefs()
     }
 
     private func menuIcon(_ name: String) -> NSImage? {
@@ -289,10 +314,10 @@ class FinderSync: FIFinderSync {
     @IBAction func copyPathClicked(_ sender: AnyObject?) {
         let urls = targetURLs()
         guard !urls.isEmpty else { return }
+        let flags = prefs
 
-        // Space separated for multi-select.
-        // Paths with spaces get quoted so they still paste cleanly into a terminal.
-        let paths = urls.map { quoteIfNeeded($0.path) }.joined(separator: " ")
+        let separator = flags.pathMultiline ? "\n" : " "
+        let paths = urls.map { flags.pathQuoteSpaces ? quoteIfNeeded($0.path) : $0.path }.joined(separator: separator)
         copyToClipboard(paths)
     }
 
@@ -312,9 +337,9 @@ class FinderSync: FIFinderSync {
     @IBAction func copyFilenameClicked(_ sender: AnyObject?) {
         let urls = targetURLs()
         guard !urls.isEmpty else { return }
-        let keepExt = prefs.filenameKeepExtension
-        let names = urls.map { displayName(for: $0, keepExtension: keepExt) }
-        copyToClipboard(names.joined(separator: " "))
+        let flags = prefs
+        let names = urls.map { displayName(for: $0, keepExtension: flags.filenameKeepExtension) }
+        copyToClipboard(names.joined(separator: flags.filenameMultiline ? "\n" : " "))
     }
 
     private func displayName(for url: URL, keepExtension: Bool) -> String {
@@ -330,8 +355,9 @@ class FinderSync: FIFinderSync {
     @IBAction func copyContentsClicked(_ sender: AnyObject?) {
         let urls = targetURLs()
         guard !urls.isEmpty else { return }
+        let flags = prefs
 
-        let collected = collectTextFiles(from: urls)
+        let collected = collectTextFiles(from: urls, includeHidden: flags.contentsIncludeHidden)
         guard !collected.files.isEmpty else {
             copyToClipboard("(no readable text files found)")
             return
@@ -344,7 +370,11 @@ class FinderSync: FIFinderSync {
         }
 
         // Folders or several files: contents laid out as a tree, spacing kept.
-        copyToClipboard(contentsTree(for: collected.files, hitFileLimit: collected.hitFileLimit))
+        copyToClipboard(contentsTree(
+            for: collected.files,
+            hitFileLimit: collected.hitFileLimit,
+            markdownFences: flags.contentsMarkdownFences
+        ))
     }
 
     // Extension -> markdown fence language.
@@ -386,7 +416,7 @@ class FinderSync: FIFinderSync {
         }
     }
 
-    private func collectTextFiles(from urls: [URL]) -> (files: [URL], hitFileLimit: Bool) {
+    private func collectTextFiles(from urls: [URL], includeHidden: Bool) -> (files: [URL], hitFileLimit: Bool) {
         var out: [URL] = []
         var seen = Set<String>()
         var hitFileLimit = false
@@ -404,14 +434,22 @@ class FinderSync: FIFinderSync {
             }
             out.append(url)
         }
+        let enumOptions: FileManager.DirectoryEnumerationOptions = includeHidden ? [] : [.skipsHiddenFiles]
         for url in urls {
             var flag: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &flag) else { continue }
             if flag.boolValue {
                 let walker = FileManager.default.enumerator(
                     at: url, includingPropertiesForKeys: [.isDirectoryKey],
-                    options: [.skipsHiddenFiles])
+                    options: enumOptions)
                 while let item = walker?.nextObject() as? URL {
+                    let name = item.lastPathComponent
+                    if includeHidden && (name == ".git" || name == ".DS_Store") {
+                        if name == ".git" && isDir(item) {
+                            walker?.skipDescendants()
+                        }
+                        continue
+                    }
                     add(item)
                     if hitFileLimit { break }
                 }
@@ -475,7 +513,7 @@ class FinderSync: FIFinderSync {
         return slice
     }
 
-    private func contentsTree(for files: [URL], hitFileLimit: Bool) -> String {
+    private func contentsTree(for files: [URL], hitFileLimit: Bool, markdownFences: Bool) -> String {
         let base = commonBase(of: files)
         var parts: [String] = []
         var total = 0
@@ -486,7 +524,11 @@ class FinderSync: FIFinderSync {
             let body = readText(at: file) ?? "(unreadable)"
             // Keep original spacing, cap runaway files.
             let clipped = clip(body, limit: 50_000)
-            parts.append("## \(rel)\n```\(lang)\n\(clipped)\n```")
+            if markdownFences {
+                parts.append("## \(rel)\n```\(lang)\n\(clipped)\n```")
+            } else {
+                parts.append("=== \(rel) ===\n\(clipped)")
+            }
             total += clipped.utf8.count
             let hasMoreFiles = (i + 1 < files.count)
             if total >= maxContentBytes && hasMoreFiles {
@@ -531,15 +573,17 @@ class FinderSync: FIFinderSync {
     @IBAction func copyTreeClicked(_ sender: AnyObject?) {
         let urls = targetURLs()
         guard !urls.isEmpty else { return }
+        let flags = prefs
 
         var sections: [String] = []
         for url in urls {
             var isDirFlag: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirFlag)
             if exists && isDirFlag.boolValue {
-                sections.append(tree(for: url))
+                sections.append(tree(for: url, includeDates: flags.treeIncludeDates, includeHidden: flags.treeIncludeHidden))
             } else {
-                sections.append(url.lastPathComponent + fileDateSuffix(url))
+                let suffix = flags.treeIncludeDates ? fileDateSuffix(url) : ""
+                sections.append(url.lastPathComponent + suffix)
             }
         }
         copyToClipboard(sections.joined(separator: "\n\n"))
@@ -555,10 +599,15 @@ class FinderSync: FIFinderSync {
         return bits.isEmpty ? "" : "  (" + bits.joined(separator: ", ") + ")"
     }
 
-    private func treeChildren(of url: URL) -> [URL] {
-        let got = (try? FileManager.default.contentsOfDirectory(
+    private func treeChildren(of url: URL, includeHidden: Bool) -> [URL] {
+        let opts: FileManager.DirectoryEnumerationOptions = includeHidden ? [] : [.skipsHiddenFiles]
+        let got = ((try? FileManager.default.contentsOfDirectory(
             at: url, includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles])) ?? []
+            options: opts)) ?? []).filter { item in
+            if !includeHidden { return true }
+            let name = item.lastPathComponent
+            return name != ".DS_Store" && name != ".git"
+        }
         // Directories first, then files, alphabetical.
         return got.sorted {
             let d0 = isDir($0), d1 = isDir($1)
@@ -567,11 +616,12 @@ class FinderSync: FIFinderSync {
         }
     }
 
-    private func tree(for root: URL) -> String {
+    private func tree(for root: URL, includeDates: Bool, includeHidden: Bool) -> String {
         let fmt = DateFormatter()
         fmt.dateFormat = "d MMM yyyy HH:mm"
 
         func dates(of url: URL) -> String {
+            guard includeDates else { return "" }
             guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return "" }
             var bits: [String] = []
             if let m = attrs[.modificationDate] as? Date { bits.append("mod " + fmt.string(from: m)) }
@@ -590,7 +640,7 @@ class FinderSync: FIFinderSync {
                 truncated = true
                 return
             }
-            let kids = treeChildren(of: url)
+            let kids = treeChildren(of: url, includeHidden: includeHidden)
             for (i, child) in kids.enumerated() {
                 if count >= maxTreeEntries {
                     lines.append(prefix + "└── … (truncated, too many entries)")
