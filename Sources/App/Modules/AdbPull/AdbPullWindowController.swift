@@ -50,6 +50,8 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
     private var isRunning = false
     private var isVerifying = false
     private let tracker = ProcessTracker()
+    private var suppressInitialAutofocus = false
+    private var mouseDownMonitor: Any?
 
     private let idleWindowHeight: CGFloat = 276
 
@@ -90,8 +92,11 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
     func showWindow() {
         NSApp.setActivationPolicy(.regular)
         if let existing = window {
+            clearInitialFocus(for: existing)
             existing.makeKeyAndOrderFront(nil)
+            existing.makeFirstResponder(nil)
             NSApp.activate(ignoringOtherApps: true)
+            installMouseDownMonitor()
             if !isRunning {
                 refreshDevices()
             }
@@ -99,8 +104,69 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
             return
         }
         buildWindow()
+        installMouseDownMonitor()
         refreshDevices()
         onWindowStateChanged?()
+    }
+
+    private func clearInitialFocus(for targetWindow: NSWindow) {
+        suppressInitialAutofocus = true
+        targetWindow.initialFirstResponder = nil
+        targetWindow.makeFirstResponder(nil)
+        DispatchQueue.main.async { [weak self, weak targetWindow] in
+            targetWindow?.makeFirstResponder(nil)
+            self?.suppressInitialAutofocus = false
+        }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if suppressInitialAutofocus {
+            window?.makeFirstResponder(nil)
+        }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if let w = window,
+           (originField?.currentEditor() != nil || destField?.currentEditor() != nil) {
+            w.makeFirstResponder(nil)
+        }
+    }
+
+    deinit {
+        removeMouseDownMonitor()
+    }
+
+    private func installMouseDownMonitor() {
+        guard mouseDownMonitor == nil else { return }
+        mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self = self,
+                  let w = self.window,
+                  w.isVisible,
+                  event.window === w,
+                  let cv = w.contentView else {
+                return event
+            }
+            let fr = w.firstResponder
+            let editingOrigin = (self.originField?.currentEditor() != nil && fr === self.originField?.currentEditor())
+            let editingDest = (self.destField?.currentEditor() != nil && fr === self.destField?.currentEditor())
+            guard editingOrigin || editingDest else {
+                return event
+            }
+            let ptInContent = cv.convert(event.locationInWindow, from: nil)
+            let hitOrigin = self.originField?.frame.contains(ptInContent) == true
+            let hitDest = self.destField?.frame.contains(ptInContent) == true
+            if !hitOrigin && !hitDest {
+                w.makeFirstResponder(nil)
+            }
+            return event
+        }
+    }
+
+    private func removeMouseDownMonitor() {
+        if let monitor = mouseDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            mouseDownMonitor = nil
+        }
     }
 
     func disableModule() {
@@ -134,6 +200,8 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
     }
 
     func windowWillClose(_ notification: Notification) {
+        removeMouseDownMonitor()
+        window?.makeFirstResponder(nil)
         window?.orderOut(nil)
         onWindowStateChanged?()
     }
@@ -299,6 +367,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         self.quitButton = quit
 
         self.window = w
+        clearInitialFocus(for: w)
         w.makeKeyAndOrderFront(nil)
         w.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -333,6 +402,8 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         devices = []
         selectedSerial = nil
         updateControls()
+        removeMouseDownMonitor()
+        window?.makeFirstResponder(nil)
         window?.orderOut(nil)
         onWindowStateChanged?()
     }
