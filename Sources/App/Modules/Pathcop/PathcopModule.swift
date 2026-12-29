@@ -117,6 +117,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
             } else {
                 syncControlsFromPrefs()
             }
+            WindowPinHelper.sync(window: existing, moduleId: moduleId)
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             onWindowStateChanged?()
@@ -255,6 +256,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         w.title = "pathcop"
         w.delegate = self
         w.isReleasedWhenClosed = false
+        WindowPinHelper.attach(to: w, moduleId: moduleId)
 
         let root = PathcopFlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 274))
         w.contentView = root

@@ -303,6 +303,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         startPollingIfNeeded()
         pollPasteboardOnce()
         if let existing = window {
+            WindowPinHelper.sync(window: existing, moduleId: moduleId)
             syncControls()
             rebuildTiles(animated: false)
             existing.makeKeyAndOrderFront(nil)
@@ -404,6 +405,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         w.appearance = NSAppearance(named: .darkAqua)
         w.delegate = self
         w.isReleasedWhenClosed = false
+        WindowPinHelper.attach(to: w, moduleId: moduleId)
         w.center()
 
         let cv = PaperFlippedView(frame: NSRect(x: 0, y: 0, width: width, height: height))
