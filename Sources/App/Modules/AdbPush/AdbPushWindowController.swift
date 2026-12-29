@@ -20,6 +20,8 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
     private var activeBrowser: RemoteBrowserSheet?
 
     private var deviceLabel: NSTextField!
+    private var origTitleLabel: NSTextField!
+    private var destTitleLabel: NSTextField!
     private var devicePopup: NSPopUpButton!
     private var refreshButton: NSButton!
 
@@ -45,12 +47,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
     private var isVerifying = false
     private let tracker = ProcessTracker()
 
-    private let flatHintText = "Pushes folder contents without nesting (or a single file) into Android destination. Never deletes files on the device and warns before overwriting."
-    private let nestedHintText = "Keeps the origin folder inside the Android destination when pushing a folder. Never deletes files on the device and warns before overwriting."
-
-    private var currentIdleHintText: String {
-        (maintainStructureCheck?.state == .on) ? nestedHintText : flatHintText
-    }
+    private let idleWindowHeight: CGFloat = 236
 
     var isWindowVisible: Bool {
         window?.isVisible == true
@@ -100,7 +97,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
             bar.isHidden = true
         }
         if statusLabel != nil {
-            setStatus(currentIdleHintText, isError: false)
+            setStatus("", isError: false)
         }
         if window != nil {
             updateControls()
@@ -134,7 +131,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         ])
 
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 390),
+            contentRect: NSRect(x: 0, y: 0, width: 340, height: idleWindowHeight),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -148,27 +145,15 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
 
         let cv = w.contentView!
 
-        let header = NSTextField(labelWithString: "Android push")
-        header.font = .boldSystemFont(ofSize: 13)
-        header.frame = NSRect(x: 20, y: 352, width: 220, height: 18)
-        cv.addSubview(header)
-
-        let refresh = NSButton(title: "Refresh", target: self, action: #selector(refreshDevices))
-        refresh.frame = NSRect(x: 254, y: 349, width: 66, height: 22)
-        refresh.bezelStyle = .rounded
-        refresh.controlSize = .small
-        cv.addSubview(refresh)
-        self.refreshButton = refresh
-
         let devLbl = NSTextField(labelWithString: "Checking for Android device...")
-        devLbl.font = .systemFont(ofSize: 11)
+        devLbl.font = .systemFont(ofSize: 11, weight: .medium)
         devLbl.textColor = .secondaryLabelColor
         devLbl.lineBreakMode = .byTruncatingTail
-        devLbl.frame = NSRect(x: 20, y: 335, width: 300, height: 15)
+        devLbl.frame = NSRect(x: 18, y: 204, width: 230, height: 16)
         cv.addSubview(devLbl)
         self.deviceLabel = devLbl
 
-        let devPop = NSPopUpButton(frame: NSRect(x: 18, y: 330, width: 304, height: 22), pullsDown: false)
+        let devPop = NSPopUpButton(frame: NSRect(x: 16, y: 201, width: 232, height: 22), pullsDown: false)
         devPop.controlSize = .small
         devPop.font = .systemFont(ofSize: 11)
         devPop.target = self
@@ -177,13 +162,21 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         cv.addSubview(devPop)
         self.devicePopup = devPop
 
+        let refresh = NSButton(title: "Refresh", target: self, action: #selector(refreshDevices))
+        refresh.frame = NSRect(x: 256, y: 201, width: 66, height: 22)
+        refresh.bezelStyle = .rounded
+        refresh.controlSize = .small
+        cv.addSubview(refresh)
+        self.refreshButton = refresh
+
         let origTitle = NSTextField(labelWithString: "Origin (Mac or drive)")
         origTitle.font = .systemFont(ofSize: 11)
         origTitle.textColor = .secondaryLabelColor
-        origTitle.frame = NSRect(x: 20, y: 306, width: 300, height: 15)
+        origTitle.frame = NSRect(x: 18, y: 176, width: 304, height: 14)
         cv.addSubview(origTitle)
+        self.origTitleLabel = origTitle
 
-        let origField = NSTextField(frame: NSRect(x: 20, y: 276, width: 220, height: 22))
+        let origField = NSTextField(frame: NSRect(x: 18, y: 150, width: 224, height: 22))
         origField.font = .systemFont(ofSize: 12)
         origField.placeholderString = "/Users/..."
         origField.stringValue = defaults.string(forKey: AdbPushPrefKey.origin) ?? ""
@@ -192,7 +185,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         self.originField = origField
 
         let choose = NSButton(title: "Choose...", target: self, action: #selector(chooseOrigin))
-        choose.frame = NSRect(x: 246, y: 275, width: 74, height: 24)
+        choose.frame = NSRect(x: 248, y: 149, width: 74, height: 24)
         choose.bezelStyle = .rounded
         choose.controlSize = .small
         cv.addSubview(choose)
@@ -201,10 +194,11 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         let destTitle = NSTextField(labelWithString: "Destination (Android)")
         destTitle.font = .systemFont(ofSize: 11)
         destTitle.textColor = .secondaryLabelColor
-        destTitle.frame = NSRect(x: 20, y: 250, width: 300, height: 15)
+        destTitle.frame = NSRect(x: 18, y: 126, width: 304, height: 14)
         cv.addSubview(destTitle)
+        self.destTitleLabel = destTitle
 
-        let dstField = NSTextField(frame: NSRect(x: 20, y: 224, width: 220, height: 22))
+        let dstField = NSTextField(frame: NSRect(x: 18, y: 100, width: 224, height: 22))
         dstField.font = .systemFont(ofSize: 12)
         dstField.placeholderString = "/storage/emulated/0/..."
         dstField.stringValue = defaults.string(forKey: AdbPushPrefKey.destination) ?? "/storage/emulated/0"
@@ -213,27 +207,27 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         self.destField = dstField
 
         let browse = NSButton(title: "Browse...", target: self, action: #selector(browseDestination))
-        browse.frame = NSRect(x: 246, y: 223, width: 74, height: 24)
+        browse.frame = NSRect(x: 248, y: 99, width: 74, height: 24)
         browse.bezelStyle = .rounded
         browse.controlSize = .small
         cv.addSubview(browse)
         self.browseButton = browse
 
         let maintain = NSButton(checkboxWithTitle: "Maintain folder-structure", target: self, action: #selector(maintainStructureChanged))
-        maintain.frame = NSRect(x: 20, y: 188, width: 300, height: 20)
+        maintain.frame = NSRect(x: 18, y: 72, width: 304, height: 18)
         maintain.state = defaults.bool(forKey: AdbPushPrefKey.maintainFolderStructure) ? .on : .off
         cv.addSubview(maintain)
         self.maintainStructureCheck = maintain
 
         let verify = NSButton(checkboxWithTitle: "Verify SHA-256 after transfer", target: self, action: #selector(saveOptions))
-        verify.frame = NSRect(x: 20, y: 166, width: 300, height: 20)
+        verify.frame = NSRect(x: 18, y: 52, width: 304, height: 18)
         verify.state = defaults.bool(forKey: AdbPushPrefKey.verifySha256) ? .on : .off
         cv.addSubview(verify)
         self.verifyCheck = verify
 
-        let bar = NSProgressIndicator(frame: NSRect(x: 20, y: 138, width: 300, height: 18))
+        let bar = NSProgressIndicator(frame: NSRect(x: 18, y: 52, width: 304, height: 14))
         bar.style = .bar
-        bar.controlSize = .regular
+        bar.controlSize = .small
         bar.isIndeterminate = true
         bar.minValue = 0.0
         bar.maxValue = 1.0
@@ -241,33 +235,34 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         cv.addSubview(bar)
         self.progressBar = bar
 
-        let status = NSTextField(wrappingLabelWithString: currentIdleHintText)
-        status.frame = NSRect(x: 20, y: 56, width: 300, height: 74)
+        let status = NSTextField(wrappingLabelWithString: "")
+        status.frame = NSRect(x: 18, y: 48, width: 304, height: 30)
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
-        status.maximumNumberOfLines = 4
+        status.maximumNumberOfLines = 3
         status.cell?.truncatesLastVisibleLine = true
+        status.isHidden = true
         status.setAccessibilityLabel("Transfer status")
-        status.setAccessibilityValue(CoreLogic.accessibleStatusText(currentIdleHintText))
+        status.setAccessibilityValue("")
         cv.addSubview(status)
         self.statusLabel = status
 
         let push = NSButton(title: "Push", target: self, action: #selector(startPush))
-        push.frame = NSRect(x: 20, y: 16, width: 88, height: 28)
+        push.frame = NSRect(x: 18, y: 14, width: 82, height: 26)
         push.bezelStyle = .rounded
         push.keyEquivalent = "\r"
         cv.addSubview(push)
         self.pushButton = push
 
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelPush))
-        cancel.frame = NSRect(x: 114, y: 16, width: 72, height: 28)
+        cancel.frame = NSRect(x: 106, y: 14, width: 68, height: 26)
         cancel.bezelStyle = .rounded
         cancel.isEnabled = false
         cv.addSubview(cancel)
         self.cancelButton = cancel
 
         let quit = NSButton(title: "Quit adbpush", target: self, action: #selector(quitAdbPushOnly))
-        quit.frame = NSRect(x: 210, y: 16, width: 110, height: 28)
+        quit.frame = NSRect(x: 218, y: 14, width: 104, height: 26)
         quit.bezelStyle = .rounded
         cv.addSubview(quit)
         self.quitButton = quit
@@ -303,7 +298,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         isVerifying = false
         progressBar.stopAnimation(nil)
         progressBar.isHidden = true
-        setStatus(currentIdleHintText, isError: false)
+        setStatus("", isError: false)
         devices = []
         selectedSerial = nil
         updateControls()
@@ -313,9 +308,6 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
 
     @objc private func maintainStructureChanged() {
         saveOptions()
-        if !isRunning && (statusLabel.stringValue == flatHintText || statusLabel.stringValue == nestedHintText) {
-            setStatus(currentIdleHintText, isError: false)
-        }
     }
 
     @objc private func saveOptions() {
@@ -430,17 +422,17 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         pushButton.isEnabled = !isRunning && hasDevice
         cancelButton.isEnabled = isRunning
         if isRunning && isVerifying {
-            pushButton.frame = NSRect(x: 20, y: 16, width: 68, height: 28)
+            pushButton.frame = NSRect(x: 18, y: 14, width: 68, height: 26)
             cancelButton.title = "Stop verification"
-            cancelButton.frame = NSRect(x: 94, y: 16, width: 146, height: 28)
+            cancelButton.frame = NSRect(x: 92, y: 14, width: 146, height: 26)
             quitButton.title = "Quit"
-            quitButton.frame = NSRect(x: 246, y: 16, width: 74, height: 28)
+            quitButton.frame = NSRect(x: 244, y: 14, width: 78, height: 26)
         } else {
-            pushButton.frame = NSRect(x: 20, y: 16, width: 88, height: 28)
+            pushButton.frame = NSRect(x: 18, y: 14, width: 82, height: 26)
             cancelButton.title = "Cancel"
-            cancelButton.frame = NSRect(x: 114, y: 16, width: 72, height: 28)
+            cancelButton.frame = NSRect(x: 106, y: 14, width: 68, height: 26)
             quitButton.title = "Quit adbpush"
-            quitButton.frame = NSRect(x: 210, y: 16, width: 110, height: 28)
+            quitButton.frame = NSRect(x: 218, y: 14, width: 104, height: 26)
         }
     }
 
@@ -643,6 +635,7 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
     }
 
     private func showProgress(fraction: Double?) {
+        let wasHidden = progressBar.isHidden
         progressBar.isHidden = false
         if let f = fraction {
             if progressBar.isIndeterminate {
@@ -658,12 +651,70 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
             }
             progressBar.startAnimation(nil)
         }
+        if wasHidden {
+            relayoutForStatus()
+        }
+    }
+
+    private func relayoutForStatus() {
+        guard let w = window else { return }
+        let barVisible = !progressBar.isHidden
+        let text = statusLabel.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let statusVisible = !text.isEmpty
+        statusLabel.isHidden = !statusVisible
+
+        var statusH: CGFloat = 0
+        if statusVisible {
+            let measured = (text as NSString).boundingRect(
+                with: NSSize(width: 304, height: 60),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: [.font: statusLabel.font ?? NSFont.systemFont(ofSize: 11)]
+            ).height
+            statusH = min(44, max(16, ceil(measured)))
+            statusLabel.frame = NSRect(x: 18, y: 48, width: 304, height: statusH)
+        }
+
+        if barVisible {
+            let barY: CGFloat = statusVisible ? (48 + statusH + 6) : 50
+            progressBar.frame = NSRect(x: 18, y: barY, width: 304, height: 14)
+        }
+
+        let extra: CGFloat
+        switch (barVisible, statusVisible) {
+        case (false, false): extra = 0
+        case (false, true): extra = statusH + 10
+        case (true, false): extra = 24
+        case (true, true): extra = statusH + 30
+        }
+
+        verifyCheck.frame.origin.y = 52 + extra
+        maintainStructureCheck.frame.origin.y = 72 + extra
+        destField.frame.origin.y = 100 + extra
+        browseButton.frame.origin.y = 99 + extra
+        destTitleLabel.frame.origin.y = 126 + extra
+        originField.frame.origin.y = 150 + extra
+        chooseButton.frame.origin.y = 149 + extra
+        origTitleLabel.frame.origin.y = 176 + extra
+        deviceLabel.frame.origin.y = 204 + extra
+        devicePopup.frame.origin.y = 201 + extra
+        refreshButton.frame.origin.y = 201 + extra
+
+        let targetContentH = idleWindowHeight + extra
+        let curContentH = w.contentLayoutRect.height
+        if abs(curContentH - targetContentH) > 0.5 {
+            var frame = w.frame
+            let delta = targetContentH - curContentH
+            frame.origin.y -= delta
+            frame.size.height += delta
+            w.setFrame(frame, display: true)
+        }
     }
 
     private func setStatus(_ text: String, isError: Bool) {
         statusLabel.stringValue = text
         statusLabel.textColor = isError ? .systemRed : .secondaryLabelColor
         statusLabel.setAccessibilityValue(CoreLogic.accessibleStatusText(text))
+        relayoutForStatus()
     }
 
     private func finishPush(message: String, isError: Bool) {
