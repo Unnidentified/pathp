@@ -4,6 +4,29 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
+## 2.6-rc1
+
+#### app:
+- Renamed `paper` to `squares`, preserving existing clipboard history and settings by migrating `paper.json` and `module.paper.*` preferences automatically ([#190](https://github.com/Unnidentified/pathp/pull/190))
+- Added the `papers` live-Markdown scratchpad module with real-time inline formatting, titlebar `save` (`.md` export) and settings controls, `Hide from screen capture`, and `0600` local auto-save ([#192](https://github.com/Unnidentified/pathp/pull/192))
+- Added the `textext` screen-to-text OCR module with a configurable global hotkey (default `Shift+Cmd+2`), interactive region capture, automatic `Vision` OCR clipboard copy, and extracted text preview ([#194](https://github.com/Unnidentified/pathp/pull/194))
+- Updated `dnsgate` to remember active WARP and DNS toggles across `Quit module` and `Quit all` relaunches (without autostarting when nothing was active) and fixed `NSSwitch` sync on WARP/DNS toggles ([#196](https://github.com/Unnidentified/pathp/pull/196))
+- Updated `pathcop` fresh-install defaults so only `Copy Path` (`Quote paths with spaces`) and `Copy Contents` (`Wrap in Markdown fences`) start enabled ([#198](https://github.com/Unnidentified/pathp/pull/198))
+- Made `Light` the default app icon and fixed the bug where closing all windows and hiding the Dock icon reverted a chosen icon back to Dark ([#200](https://github.com/Unnidentified/pathp/pull/200))
+- Reworked `Config` into a 2-column module grid with `open`/`close` and `hide`/`show` controls (excluding `byper`), added click-hold-drag row reordering inside the `pathp` menu bar popover, and added a titlebar **Menubar icons** configurator for standalone `#1`/`#2`/`#3` module icons in sequential or custom numbering mode ([#200](https://github.com/Unnidentified/pathp/pull/200), [#202](https://github.com/Unnidentified/pathp/pull/202))
+
+#### repo:
+* docs: sync documentation and add 2.6-rc1 changelog by @Unnidentified in [#204](https://github.com/Unnidentified/pathp/pull/204)
+* fix: keep standalone menubar icon slots stable on toggle by @Unnidentified in [#202](https://github.com/Unnidentified/pathp/pull/202)
+* feat: update config grid, popover order, and menubar icons by @Unnidentified in [#200](https://github.com/Unnidentified/pathp/pull/200)
+* chore: update pathcop default menu preferences by @Unnidentified in [#198](https://github.com/Unnidentified/pathp/pull/198)
+* fix: auto-restore dnsgate state and fix switch toggles by @Unnidentified in [#196](https://github.com/Unnidentified/pathp/pull/196)
+* feat: add textext screen-to-text OCR module by @Unnidentified in [#194](https://github.com/Unnidentified/pathp/pull/194)
+* feat: add papers live markdown scratchpad module by @Unnidentified in [#192](https://github.com/Unnidentified/pathp/pull/192)
+* refactor: rename paper clipboard module to squares by @Unnidentified in [#190](https://github.com/Unnidentified/pathp/pull/190)
+
+> Full Changelog: [2.5...2.6-rc1](https://github.com/Unnidentified/pathp/compare/2.5...2.6-rc1)
+
 ## 2.5
 
 #### app:

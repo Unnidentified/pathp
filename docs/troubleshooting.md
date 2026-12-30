@@ -14,7 +14,7 @@ If macOS still blocks it, delete the copy in `/Applications`, drag a fresh copy 
 
 ## A module is missing from the menu bar
 
-Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** list. Unchecking `adbpull`, `adbpush`, `pathcop`, `dnsgate` or `paper` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). Check the box again to restore it with all saved paths and preferences intact, and click the faded `open` link beside its name to open the window directly.
+Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** grid. Unchecking `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers` or `textext` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). If a module is checked but missing from the `pathp` popover, check whether it was toggled to `hide` in Config (click `show` to put it back in the popover), and click `open` beside its name to open the window directly (`close` hides the window without disabling the module). Check the box again if disabled to restore it with all saved paths and preferences intact.
 
 ## The right-click menu does not show up
 
@@ -102,10 +102,15 @@ Click **Continue** if your destination filesystem accepts those names, as APFS a
 - **Inspect live state and logs:** Click **Details** to inspect the Cloudflare trace, NextDNS/DoH probe result, and daemon counters, then click **Open Log** to open `~/.config/cfwarp/logs/dnsgate.log`.
 - **Tunnel conflict with official WARP:** Installing `dnsgate` unloads `com.cloudflare.1dot1dot1dot1.macos.warp.daemon` if active. Use the **Uninstall daemon...** item in the WARP selector if you want to remove `/Library/LaunchDaemons/com.gefaass.pathp.dnsgate.plist` and restore your previous network DNS settings.
 
-## paper skips passwords, files, or stops capturing
+## squares skips passwords, files, or stops capturing
 
-- **Passwords and files are filtered intentionally:** `paper` ignores concealed/auto-generated pasteboard items (password managers) and file copies (`public.file-url`).
-- **Paused or expired:** Check whether the **Pause** button reads **Resume**, or if **Keep** is set to a short window like `15 min`. History is stored locally in `~/Library/Application Support/pathp/paper.json` (`0600`).
+- **Passwords and files are filtered intentionally:** `squares` (formerly `paper`) ignores concealed/auto-generated pasteboard items (password managers) and file copies (`public.file-url`).
+- **Paused or expired:** Check whether the **Pause** button reads **Resume**, or if **Keep** is set to a short window like `15 min`. History is stored locally in `~/Library/Application Support/pathp/squares.json` (`0600`, auto-migrated from `paper.json`).
+
+## textext shortcut does not trigger or fails to capture
+
+- **Shortcut conflict or unavailable code:** Open `textext` from the menu bar and check its status line. If `Shift+Cmd+2` or your custom shortcut is taken by macOS or another app, click the shortcut box to record a different modifier+key combination, or click **Reset** to restore `Shift+Cmd+2`.
+- **Screen capture permission:** If interactive region selection fails or only captures the desktop wallpaper, ensure macOS Screen Recording access is allowed for `pathp.app` under **System Settings > Privacy & Security > Screen & System Audio Recording**.
 
 ## SHA-256 verification reports missing, extra or mismatched files
 
