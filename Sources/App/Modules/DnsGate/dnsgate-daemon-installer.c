@@ -18,6 +18,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static char *const kEnv[] = {
@@ -61,11 +62,33 @@ static int is_regular_abs_file(const char *path) {
     return S_ISREG(st.st_mode);
 }
 
+static void sleep_ms(long ms) {
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (ms % 1000) * 1000000L;
+    while (nanosleep(&ts, &ts) < 0 && errno == EINTR) {}
+}
+
+static void report_result(const char *status) {
+    printf("%s\n", status);
+    fflush(stdout);
+}
+
 static void bootout_best_effort(const char *label) {
     char target[128];
     snprintf(target, sizeof(target), "system/%s", label);
-    char *const argv[] = { "/bin/launchctl", "bootout", target, NULL };
-    (void)run(argv);
+    char *const bootout_argv[] = { "/bin/launchctl", "bootout", target, NULL };
+    (void)run(bootout_argv);
+
+    /* launchctl bootout sends SIGTERM and returns before launchd finishes
+     * removing the service; wait for launchctl print to stop finding it. */
+    char *const print_argv[] = { "/bin/launchctl", "print", target, NULL };
+    for (int i = 0; i < 120; i++) {
+        if (run(print_argv) != 0) {
+            return;
+        }
+        sleep_ms(100);
+    }
 }
 
 static int cmd_install(const char *staged_bin, const char *staged_plist, const char *staged_sha, int stop_cf_warp) {
@@ -82,31 +105,55 @@ static int cmd_install(const char *staged_bin, const char *staged_plist, const c
     bootout_best_effort(kDaemonLabel);
 
     char *const mk_dir[] = { "/bin/mkdir", "-p", "/usr/local/libexec", NULL };
-    if (run(mk_dir) != 0) return 1;
+    if (run(mk_dir) != 0) {
+        report_result("DNSGATE_ERR:mkdir");
+        return 1;
+    }
 
     char *const inst_bin[] = {
         "/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "0755", "--",
         (char *)staged_bin, (char *)kBinPath, NULL
     };
-    if (run(inst_bin) != 0) return 1;
+    if (run(inst_bin) != 0) {
+        report_result("DNSGATE_ERR:install_bin");
+        return 1;
+    }
 
     char *const inst_sha[] = {
         "/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "0644", "--",
         (char *)staged_sha, (char *)kShaPath, NULL
     };
-    if (run(inst_sha) != 0) return 1;
+    if (run(inst_sha) != 0) {
+        report_result("DNSGATE_ERR:install_sha");
+        return 1;
+    }
 
     char *const inst_plist[] = {
         "/usr/bin/install", "-o", "root", "-g", "wheel", "-m", "0644", "--",
         (char *)staged_plist, (char *)kPlistPath, NULL
     };
-    if (run(inst_plist) != 0) return 1;
+    if (run(inst_plist) != 0) {
+        report_result("DNSGATE_ERR:install_plist");
+        return 1;
+    }
 
     char *const bootstrap[] = {
         "/bin/launchctl", "bootstrap", "system", (char *)kPlistPath, NULL
     };
-    if (run(bootstrap) != 0) return 1;
+    int bootstrapped = 0;
+    for (int i = 0; i < 10; i++) {
+        if (run(bootstrap) == 0) {
+            bootstrapped = 1;
+            break;
+        }
+        sleep_ms(200);
+    }
+    if (!bootstrapped) {
+        report_result("DNSGATE_ERR:bootstrap");
+        return 1;
+    }
 
+    report_result("DNSGATE_OK");
     return 0;
 }
 
@@ -122,7 +169,11 @@ static int cmd_uninstall(void) {
         (char *)kSockPath,
         NULL
     };
-    if (run(rm_files) != 0) return 1;
+    if (run(rm_files) != 0) {
+        report_result("DNSGATE_ERR:rm");
+        return 1;
+    }
+    report_result("DNSGATE_OK");
     return 0;
 }
 

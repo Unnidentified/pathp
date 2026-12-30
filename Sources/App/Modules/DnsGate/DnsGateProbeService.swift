@@ -255,12 +255,29 @@ final class DnsGateProbeService {
         let execStatus = cArgs.withUnsafeMutableBufferPointer { buf in
             Self.authExecuteWithPrivileges(auth, helperPath, 0, buf.baseAddress, &commPipe)
         }
+        var outputData = Data()
         if let pipe = commPipe {
-            while Darwin.fgetc(pipe) != EOF {}
+            var buf = [UInt8](repeating: 0, count: 512)
+            while true {
+                let n = Darwin.fread(&buf, 1, buf.count, pipe)
+                if n > 0 {
+                    if outputData.count < 4096 {
+                        outputData.append(buf, count: min(n, 4096 - outputData.count))
+                    }
+                } else {
+                    break
+                }
+            }
             Darwin.fclose(pipe)
         }
         guard execStatus == errAuthorizationSuccess else {
             return .failure(makeError("Privileged helper failed to launch (status \(execStatus)).", code: Int(execStatus)))
+        }
+        let helperOut = String(data: outputData, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if helperOut.hasPrefix("DNSGATE_ERR:") {
+            let step = String(helperOut.dropFirst("DNSGATE_ERR:".count))
+            return .failure(makeError("Privileged daemon install step '\(step)' failed."))
         }
         return .success(())
     }
@@ -511,7 +528,7 @@ final class DnsGateProbeService {
                 }
 
                 var ready = false
-                for _ in 0..<30 {
+                for _ in 0..<40 {
                     if case .success(let rep) = Self.sendSocketCommandSync(cmd: "ping", timeoutSec: 1), rep.ok {
                         ready = true
                         break
