@@ -213,7 +213,10 @@ final class DnsGateProbeService {
         NSError(domain: "dnsgate", code: code, userInfo: [NSLocalizedDescriptionKey: message])
     }
 
-    private static func runPrivilegedInstaller(arguments: [String]) -> Result<Void, Error> {
+    private static func runPrivilegedInstaller(
+        arguments: [String],
+        onAuthorized: (() -> Void)? = nil
+    ) -> Result<Void, Error> {
         guard let helperPath = findBundledInstallerPath() else {
             return .failure(makeError("Bundled dnsgate-daemon-installer missing."))
         }
@@ -234,6 +237,11 @@ final class DnsGateProbeService {
             return .failure(makeError("Authorization failed (status \(authStatus)).", code: Int(authStatus)))
         }
         defer { AuthorizationFree(auth, []) }
+        if let onAuthorized = onAuthorized {
+            DispatchQueue.main.async {
+                onAuthorized()
+            }
+        }
 
         var cArgs = arguments.map { strdup($0) }
         defer {
@@ -437,6 +445,7 @@ final class DnsGateProbeService {
         deviceName: String = "",
         dnsMode: NextDnsProbeMode,
         stopOfficialWarp: Bool,
+        onAuthorized: (() -> Void)? = nil,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
         let cleanId = DnsGateLogic.normalizeProfileId(profileId) ?? "725ffc"
@@ -487,13 +496,16 @@ final class DnsGateProbeService {
                     _ = try? AdbClient.runProcess(executable: warpCli, arguments: ["disconnect"])
                 }
 
-                let authRes = Self.runPrivilegedInstaller(arguments: [
-                    "install",
-                    bundled,
-                    stagedPlist.path,
-                    stagedVersion.path,
-                    stopOfficialWarp ? "1" : "0"
-                ])
+                let authRes = Self.runPrivilegedInstaller(
+                    arguments: [
+                        "install",
+                        bundled,
+                        stagedPlist.path,
+                        stagedVersion.path,
+                        stopOfficialWarp ? "1" : "0"
+                    ],
+                    onAuthorized: onAuthorized
+                )
                 if case .failure(let err) = authRes {
                     throw err
                 }
@@ -517,13 +529,16 @@ final class DnsGateProbeService {
         }
     }
 
-    func uninstallDaemon(completion: @escaping (Result<Void, Error>) -> Void) {
+    func uninstallDaemon(
+        onAuthorized: (() -> Void)? = nil,
+        completion: @escaping (Result<Void, Error>) -> Void
+    ) {
         controlQueue.async {
             if Self.currentDaemonInstallState() == .ready {
                 _ = Self.sendSocketCommandSync(cmd: "dns", args: ["default"], timeoutSec: 5)
                 _ = Self.sendSocketCommandSync(cmd: "stop", timeoutSec: 5)
             }
-            let authRes = Self.runPrivilegedInstaller(arguments: ["uninstall"])
+            let authRes = Self.runPrivilegedInstaller(arguments: ["uninstall"], onAuthorized: onAuthorized)
             if case .failure(let err) = authRes {
                 DispatchQueue.main.async { completion(.failure(err)) }
                 return
