@@ -497,14 +497,30 @@ private final class ConfigActionButton: NSButton {
     }
 }
 
-// Sharp mini preview square matching the standalone #N menubar badge.
-private final class ConfigMenubarBadgePreviewView: NSView {
+// Interactive sharp square slot for configuring standalone #N menubar icons.
+// In sequential mode, clicking toggles ON/OFF directly. In custom mode, clicking
+// opens a #1..#9 / Off selector menu without adding an extra row column.
+private final class ConfigMenubarBadgeSlotButton: NSView {
+    private var moduleId: String = ""
+    private var moduleTitle: String = ""
+    private var isChecked = false
+    private var isModuleEnabled = false
+    private var isSupported = true
+    private var isCustomMode = false
+    private var displayNumber = 1
     private var badgeNumber: Int?
-    private var isActive = false
+    private var isHovered = false {
+        didSet { needsDisplay = true }
+    }
+    private var tracking: NSTrackingArea?
+
+    var onToggle: ((String, Bool) -> Void)?
+    var onSelectCustomNumber: ((String, Int?) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        setAccessibilityRole(.button)
     }
 
     @available(*, unavailable)
@@ -512,16 +528,126 @@ private final class ConfigMenubarBadgePreviewView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(number: Int?, active: Bool) {
-        badgeNumber = number
-        isActive = active
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func configure(
+        moduleId: String,
+        title: String,
+        isChecked: Bool,
+        isModuleEnabled: Bool,
+        isSupported: Bool,
+        isCustomMode: Bool,
+        displayNumber: Int,
+        activeNumber: Int?
+    ) {
+        self.moduleId = moduleId
+        self.moduleTitle = title
+        self.isChecked = isChecked
+        self.isModuleEnabled = isModuleEnabled
+        self.isSupported = isSupported
+        self.isCustomMode = isCustomMode
+        self.displayNumber = displayNumber
+        self.badgeNumber = activeNumber
+
+        setAccessibilityLabel("\(title) menubar icon")
+        if let active = activeNumber {
+            setAccessibilityValue("Active #\(active)")
+        } else if isChecked {
+            setAccessibilityValue("Enabled (module disabled)")
+        } else {
+            setAccessibilityValue("Off")
+        }
+
+        if !isSupported {
+            toolTip = nil
+        } else if isCustomMode {
+            toolTip = "Click to pick #1 to #9 or turn off for \(title)"
+        } else if isChecked {
+            toolTip = "Turn off #N menubar icon for \(title)"
+        } else {
+            toolTip = "Turn on #N menubar icon for \(title)"
+        }
+
+        window?.invalidateCursorRects(for: self)
         needsDisplay = true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = tracking {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func resetCursorRects() {
+        if isSupported && !isHidden {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isSupported else { return }
+        if isCustomMode && !event.modifierFlags.contains(.option) {
+            showCustomNumberMenu()
+            return
+        }
+        onToggle?(moduleId, !isChecked)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard isSupported, isCustomMode else {
+            super.rightMouseDown(with: event)
+            return
+        }
+        showCustomNumberMenu()
+    }
+
+    private func showCustomNumberMenu() {
+        let menu = NSMenu()
+        let offItem = NSMenuItem(title: "Off", action: #selector(menuPickedOff(_:)), keyEquivalent: "")
+        offItem.target = self
+        offItem.state = isChecked ? .off : .on
+        menu.addItem(offItem)
+        menu.addItem(.separator())
+
+        for n in 1...9 {
+            let item = NSMenuItem(title: "#\(n)", action: #selector(menuPickedNumber(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = n
+            item.state = (isChecked && displayNumber == n) ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height + 2), in: self)
+    }
+
+    @objc private func menuPickedOff(_ sender: NSMenuItem) {
+        onSelectCustomNumber?(moduleId, nil)
+    }
+
+    @objc private func menuPickedNumber(_ sender: NSMenuItem) {
+        onSelectCustomNumber?(moduleId, sender.tag)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let side: CGFloat = 12
+        let side: CGFloat = 14
         let square = CGRect(
             x: floor((bounds.width - side) / 2),
             y: floor((bounds.height - side) / 2),
@@ -532,14 +658,14 @@ private final class ConfigMenubarBadgePreviewView: NSView {
         let isLight = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua
         let fillColor = isLight ? NSColor(white: 0.14, alpha: 1.0) : NSColor.white
 
-        if isActive, let num = badgeNumber {
+        if let num = badgeNumber, isChecked && isModuleEnabled {
             ctx.saveGState()
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             ctx.setFillColor(fillColor.cgColor)
             ctx.fill(square)
 
             let text = "#\(num)"
-            let fontSize: CGFloat = num >= 10 ? 6.2 : 7.6
+            let fontSize: CGFloat = num >= 10 ? 6.8 : 8.2
             let font = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold)
             let attr = NSAttributedString(string: text, attributes: [
                 .font: font,
@@ -555,8 +681,28 @@ private final class ConfigMenubarBadgePreviewView: NSView {
             CTLineDraw(line, ctx)
             ctx.endTransparencyLayer()
             ctx.restoreGState()
+        } else if isChecked && !isModuleEnabled {
+            let dimmed = fillColor.withAlphaComponent(isHovered ? 0.65 : 0.45)
+            ctx.setStrokeColor(dimmed.cgColor)
+            ctx.setLineWidth(1)
+            ctx.stroke(square.insetBy(dx: 0.5, dy: 0.5))
+
+            let text = isCustomMode ? "#\(displayNumber)" : "#"
+            let font = NSFont.monospacedDigitSystemFont(ofSize: 7.8, weight: .medium)
+            let attr = NSAttributedString(string: text, attributes: [
+                .font: font,
+                .foregroundColor: dimmed,
+                .kern: -0.4
+            ])
+            let line = CTLineCreateWithAttributedString(attr)
+            let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            let tx = square.minX + (square.width - glyphBounds.width) / 2.0 - glyphBounds.minX
+            let ty = square.minY + (square.height - glyphBounds.height) / 2.0 - glyphBounds.minY
+            ctx.textPosition = CGPoint(x: tx, y: ty)
+            CTLineDraw(line, ctx)
         } else {
-            ctx.setStrokeColor(fillColor.withAlphaComponent(0.28).cgColor)
+            let strokeAlpha: CGFloat = isHovered ? 0.55 : 0.28
+            ctx.setStrokeColor(fillColor.withAlphaComponent(strokeAlpha).cgColor)
             ctx.setLineWidth(1)
             ctx.stroke(square.insetBy(dx: 0.5, dy: 0.5))
         }
@@ -585,8 +731,8 @@ enum AppIconMode: String, CaseIterable {
 }
 
 // Isolated Config module: manages adaptive dark/light app icon switching,
-// app-wide login item registration, 2-column Modules selector with open/close
-// and menu hide/show toggles, and the standalone #N Menubar icons configurator.
+// app-wide login item registration, narrow 1-column Modules selector with
+// open/close and menu hide/show toggles, and the Menubar icons configurator.
 final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHostAware {
     let moduleId = "config"
     let menuTitle = "Config"
@@ -603,16 +749,14 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
     private struct MenubarRowUI {
         let id: String
-        let checkbox: NSButton
+        let nameLabel: NSTextField
         let disabledLabel: NSTextField
-        let badgePreview: ConfigMenubarBadgePreviewView
-        let numberPopup: NSPopUpButton
-        let numberLabel: NSTextField
+        let badgeSlot: ConfigMenubarBadgeSlotButton
         let upButton: NSButton
         let downButton: NSButton
     }
 
-    private static let windowWidth: CGFloat = 452
+    private static let windowWidth: CGFloat = 272
 
     private var window: NSWindow?
     private var titlebarToggle: ConfigTitlebarIconsController?
@@ -630,7 +774,6 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
     private var menubarHeaderLabel: NSTextField?
     private var numberingModePopup: NSPopUpButton?
-    private var menubarSubtitleLabel: NSTextField?
     private var menubarRowsById: [String: MenubarRowUI] = [:]
     private var menubarFooterLabel: NSTextField?
     private var isShowingMenubarIcons = false
@@ -749,26 +892,20 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
             let isChecked = iconEnabledSet.contains(id)
             let modEnabled = desc.isEnabled && desc.isSupported
             let activeNumber = activeNumberById[id]
-
-            row.checkbox.state = isChecked ? .on : .off
-            row.checkbox.isEnabled = desc.isSupported
-            row.disabledLabel.isHidden = modEnabled
-
-            row.badgePreview.update(number: activeNumber ?? numberMap[id], active: activeNumber != nil)
-
-            row.numberPopup.isHidden = !isCustomMode
-            row.numberPopup.isEnabled = isCustomMode && desc.isSupported
             let customNum = min(max(normalized.customNumbers[id] ?? (idx + 1), 1), 9)
-            row.numberPopup.selectItem(at: customNum - 1)
+            let shownNum = isCustomMode ? customNum : (activeNumber ?? numberMap[id] ?? (idx + 1))
 
-            row.numberLabel.isHidden = isCustomMode
-            if let num = activeNumber {
-                row.numberLabel.stringValue = "#\(num)"
-                row.numberLabel.textColor = .labelColor
-            } else {
-                row.numberLabel.stringValue = "-"
-                row.numberLabel.textColor = .tertiaryLabelColor
-            }
+            row.disabledLabel.isHidden = modEnabled
+            row.badgeSlot.configure(
+                moduleId: id,
+                title: desc.title,
+                isChecked: isChecked,
+                isModuleEnabled: modEnabled,
+                isSupported: desc.isSupported,
+                isCustomMode: isCustomMode,
+                displayNumber: shownNum,
+                activeNumber: activeNumber
+            )
 
             row.upButton.isEnabled = idx > 0
             row.downButton.isEnabled = idx < orderedIds.count - 1
@@ -923,17 +1060,12 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         iconsView.addSubview(modePop)
         self.numberingModePopup = modePop
 
-        let mbSub = NSTextField(labelWithString: "Standalone #N menu bar icons for quick window access.")
-        mbSub.font = .systemFont(ofSize: 11)
-        mbSub.textColor = .secondaryLabelColor
-        iconsView.addSubview(mbSub)
-        self.menubarSubtitleLabel = mbSub
-
         menubarRowsById.removeAll()
         for desc in descriptors where desc.canHideInMenu {
-            let cb = NSButton(checkboxWithTitle: desc.title, target: self, action: #selector(menubarIconToggled(_:)))
-            cb.identifier = NSUserInterfaceItemIdentifier(desc.id)
-            iconsView.addSubview(cb)
+            let nameLbl = NSTextField(labelWithString: desc.title)
+            nameLbl.font = .systemFont(ofSize: 13)
+            nameLbl.textColor = .labelColor
+            iconsView.addSubview(nameLbl)
 
             let disLbl = NSTextField(labelWithString: "(disabled)")
             disLbl.font = .systemFont(ofSize: 10.5)
@@ -941,25 +1073,14 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
             disLbl.isHidden = true
             iconsView.addSubview(disLbl)
 
-            let preview = ConfigMenubarBadgePreviewView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
-            iconsView.addSubview(preview)
-
-            let numPop = NSPopUpButton(frame: .zero, pullsDown: false)
-            numPop.controlSize = .small
-            numPop.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-            for n in 1...9 {
-                numPop.addItem(withTitle: "#\(n)")
-                numPop.lastItem?.tag = n
+            let slotBtn = ConfigMenubarBadgeSlotButton(frame: NSRect(x: 0, y: 0, width: 18, height: 18))
+            slotBtn.onToggle = { [weak self] moduleId, enabled in
+                self?.setMenubarIconEnabled(enabled, for: moduleId)
             }
-            numPop.identifier = NSUserInterfaceItemIdentifier(desc.id)
-            numPop.target = self
-            numPop.action = #selector(menubarCustomNumberChanged(_:))
-            iconsView.addSubview(numPop)
-
-            let numLbl = NSTextField(labelWithString: "-")
-            numLbl.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-            numLbl.alignment = .center
-            iconsView.addSubview(numLbl)
+            slotBtn.onSelectCustomNumber = { [weak self] moduleId, number in
+                self?.setMenubarIconCustomSelection(number, for: moduleId)
+            }
+            iconsView.addSubview(slotBtn)
 
             let upBtn = makeReorderButton(symbolName: "chevron.up", fallbackTitle: "^", id: desc.id, action: #selector(moveMenubarRowUp(_:)))
             upBtn.toolTip = "Move \(desc.title) up"
@@ -971,18 +1092,16 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
             menubarRowsById[desc.id] = MenubarRowUI(
                 id: desc.id,
-                checkbox: cb,
+                nameLabel: nameLbl,
                 disabledLabel: disLbl,
-                badgePreview: preview,
-                numberPopup: numPop,
-                numberLabel: numLbl,
+                badgeSlot: slotBtn,
                 upButton: upBtn,
                 downButton: downBtn
             )
         }
 
-        let mbFooter = NSTextField(labelWithString: "Click any #N menu bar icon to open or hide its window.")
-        mbFooter.font = .systemFont(ofSize: 11)
+        let mbFooter = NSTextField(labelWithString: "Click any #N icon to open or hide its window.")
+        mbFooter.font = .systemFont(ofSize: 10.5)
         mbFooter.textColor = .tertiaryLabelColor
         iconsView.addSubview(mbFooter)
         self.menubarFooterLabel = mbFooter
@@ -1016,60 +1135,52 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         let width = Self.windowWidth
         let leftMargin: CGFloat = 18
         let usableWidth = width - leftMargin * 2
-        let colGap: CGFloat = 20
-        let colWidth = floor((usableWidth - colGap) / 2)
+        let rightEdge = width - leftMargin
 
-        // Layout main Config view (2-column primary module grid)
+        // Layout main Config view (narrow 1-column module list matching 2.5 proportions)
         var mainY: CGFloat = 16
         if !descriptors.isEmpty {
             modulesHeaderLabel?.frame = NSRect(x: leftMargin, y: mainY, width: usableWidth, height: 18)
             mainY += 24
 
             let descById = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
-            let rowCount = (moduleOrder.count + 1) / 2
-            for rowIdx in 0..<rowCount {
-                for col in 0..<2 {
-                    let idx = rowIdx * 2 + col
-                    guard idx < moduleOrder.count else { continue }
-                    let id = moduleOrder[idx]
-                    guard let cell = moduleCells[id] else { continue }
-                    let desc = descById[id]
-                    let canOpen = desc?.canOpen ?? false
-                    let canHide = (desc?.canHideInMenu ?? false) && canOpen
-                    let note = desc?.statusNote ?? ""
-                    let colX = leftMargin + CGFloat(col) * (colWidth + colGap)
-                    let colMaxX = colX + colWidth
+            for id in moduleOrder {
+                guard let cell = moduleCells[id] else { continue }
+                let desc = descById[id]
+                let canOpen = desc?.canOpen ?? false
+                let canHide = (desc?.canHideInMenu ?? false) && canOpen
+                let note = desc?.statusNote ?? ""
 
-                    let cbWidth = min(ceil(cell.checkbox.fittingSize.width), colWidth)
-                    cell.checkbox.frame = NSRect(x: colX, y: mainY, width: cbWidth, height: 20)
+                let cbWidth = min(ceil(cell.checkbox.fittingSize.width), usableWidth)
+                cell.checkbox.frame = NSRect(x: leftMargin, y: mainY, width: cbWidth, height: 20)
 
-                    var cursorX = colX + cbWidth + 5
-                    if canOpen {
-                        let openW = ceil(cell.openButton.fittingSize.width)
-                        cell.openButton.frame = NSRect(x: cursorX, y: mainY + 2, width: openW, height: 16)
-                        cursorX += openW + 2
-                    } else {
-                        cell.openButton.frame = .zero
-                    }
-
-                    if canHide {
-                        let slashW: CGFloat = 7
-                        cell.slashLabel.frame = NSRect(x: cursorX, y: mainY + 2, width: slashW, height: 16)
-                        cursorX += slashW + 2
-                        let hideW = ceil(cell.hideButton.fittingSize.width)
-                        cell.hideButton.frame = NSRect(x: cursorX, y: mainY + 2, width: hideW, height: 16)
-                        cursorX += hideW + 4
-                    } else {
-                        cell.slashLabel.frame = .zero
-                        cell.hideButton.frame = .zero
-                    }
-
-                    let noteW = max(0, colMaxX - cursorX)
-                    cell.noteLabel.frame = NSRect(x: cursorX, y: mainY + 3, width: noteW, height: 14)
-                    if !note.isEmpty && noteW < 20 {
-                        cell.noteLabel.isHidden = true
-                    }
+                var cursorX = leftMargin + cbWidth + 6
+                if canOpen {
+                    let openW = ceil(cell.openButton.fittingSize.width)
+                    cell.openButton.frame = NSRect(x: cursorX, y: mainY + 2, width: openW, height: 16)
+                    cursorX += openW + 2
+                } else {
+                    cell.openButton.frame = .zero
                 }
+
+                if canHide {
+                    let slashW: CGFloat = 7
+                    cell.slashLabel.frame = NSRect(x: cursorX, y: mainY + 2, width: slashW, height: 16)
+                    cursorX += slashW + 2
+                    let hideW = ceil(cell.hideButton.fittingSize.width)
+                    cell.hideButton.frame = NSRect(x: cursorX, y: mainY + 2, width: hideW, height: 16)
+                    cursorX += hideW + 4
+                } else {
+                    cell.slashLabel.frame = .zero
+                    cell.hideButton.frame = .zero
+                }
+
+                let noteW = max(0, rightEdge - cursorX)
+                cell.noteLabel.frame = NSRect(x: cursorX, y: mainY + 3, width: noteW, height: 14)
+                if !note.isEmpty && noteW < 20 {
+                    cell.noteLabel.isHidden = true
+                }
+
                 mainY += 24
             }
 
@@ -1080,17 +1191,16 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
         iconLabel?.frame = NSRect(x: leftMargin, y: mainY + 2, width: 58, height: 16)
         iconModePopup?.frame = NSRect(x: leftMargin + 64, y: mainY, width: 84, height: 21)
-        loginCheckbox?.frame = NSRect(x: leftMargin + 178, y: mainY, width: usableWidth - 178, height: 20)
-        mainY += 36
+        mainY += 28
+        loginCheckbox?.frame = NSRect(x: leftMargin, y: mainY, width: usableWidth, height: 20)
+        mainY += 34
 
         // Layout Menubar icons view
         var mbY: CGFloat = 16
-        menubarHeaderLabel?.frame = NSRect(x: leftMargin, y: mbY + 2, width: 140, height: 18)
-        numberingModePopup?.frame = NSRect(x: width - leftMargin - 196, y: mbY, width: 196, height: 21)
-        mbY += 26
-
-        menubarSubtitleLabel?.frame = NSRect(x: leftMargin, y: mbY, width: usableWidth, height: 15)
-        mbY += 22
+        menubarHeaderLabel?.frame = NSRect(x: leftMargin, y: mbY, width: usableWidth, height: 18)
+        mbY += 24
+        numberingModePopup?.frame = NSRect(x: leftMargin, y: mbY, width: min(200, usableWidth), height: 21)
+        mbY += 30
 
         let eligibleIds = descriptors.filter { $0.canHideInMenu }.map { $0.id }
         let orderedIconIds: [String]
@@ -1105,19 +1215,18 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
         for id in orderedIconIds {
             guard let row = menubarRowsById[id] else { continue }
-            let cbW = min(ceil(row.checkbox.fittingSize.width), 120)
-            row.checkbox.frame = NSRect(x: leftMargin, y: mbY + 2, width: cbW, height: 20)
-            row.disabledLabel.frame = NSRect(x: leftMargin + cbW + 6, y: mbY + 5, width: 64, height: 14)
-
-            let downX = width - leftMargin - 22
+            let downX = rightEdge - 22
             let upX = downX - 24
-            let numCtrlW: CGFloat = 52
-            let numCtrlX = upX - 10 - numCtrlW
-            let previewX = numCtrlX - 24
+            let slotX = upX - 10 - 18
 
-            row.badgePreview.frame = NSRect(x: previewX, y: mbY + 4, width: 16, height: 16)
-            row.numberPopup.frame = NSRect(x: numCtrlX, y: mbY + 2, width: numCtrlW, height: 20)
-            row.numberLabel.frame = NSRect(x: numCtrlX, y: mbY + 4, width: numCtrlW, height: 16)
+            let nameW = min(ceil(row.nameLabel.fittingSize.width), 120)
+            row.nameLabel.frame = NSRect(x: leftMargin, y: mbY + 3, width: nameW, height: 17)
+
+            let disX = leftMargin + nameW + 6
+            let disW = max(0, min(64, slotX - disX - 6))
+            row.disabledLabel.frame = NSRect(x: disX, y: mbY + 5, width: disW, height: 14)
+
+            row.badgeSlot.frame = NSRect(x: slotX, y: mbY + 3, width: 18, height: 18)
             row.upButton.frame = NSRect(x: upX, y: mbY + 2, width: 22, height: 20)
             row.downButton.frame = NSRect(x: downX, y: mbY + 2, width: 22, height: 20)
 
@@ -1189,22 +1298,24 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         host.updateMenubarIconSettings(settings)
     }
 
-    @objc private func menubarIconToggled(_ sender: NSButton) {
-        guard let host = toggleHost,
-              let id = sender.identifier?.rawValue else { return }
+    private func setMenubarIconEnabled(_ enabled: Bool, for id: String) {
+        guard let host = toggleHost else { return }
         let eligibleIds = host.primaryModuleDescriptors().filter { $0.canHideInMenu }.map { $0.id }
         var settings = host.menubarIconSettings()
-        CoordinatorMenuLogic.setMenubarIconEnabled(sender.state == .on, for: id, in: &settings, eligibleIds: eligibleIds)
+        CoordinatorMenuLogic.setMenubarIconEnabled(enabled, for: id, in: &settings, eligibleIds: eligibleIds)
         host.updateMenubarIconSettings(settings)
     }
 
-    @objc private func menubarCustomNumberChanged(_ sender: NSPopUpButton) {
-        guard let host = toggleHost,
-              let id = sender.identifier?.rawValue,
-              let num = sender.selectedItem?.tag else { return }
+    private func setMenubarIconCustomSelection(_ number: Int?, for id: String) {
+        guard let host = toggleHost else { return }
         let eligibleIds = host.primaryModuleDescriptors().filter { $0.canHideInMenu }.map { $0.id }
         var settings = host.menubarIconSettings()
-        CoordinatorMenuLogic.setCustomNumber(num, for: id, in: &settings, eligibleIds: eligibleIds)
+        if let num = number {
+            CoordinatorMenuLogic.setCustomNumber(num, for: id, in: &settings, eligibleIds: eligibleIds)
+            CoordinatorMenuLogic.setMenubarIconEnabled(true, for: id, in: &settings, eligibleIds: eligibleIds)
+        } else {
+            CoordinatorMenuLogic.setMenubarIconEnabled(false, for: id, in: &settings, eligibleIds: eligibleIds)
+        }
         host.updateMenubarIconSettings(settings)
     }
 
