@@ -9,6 +9,150 @@ private enum DnsGatePrefKey {
     static let pollIntervalSec = "dnsgate.pollIntervalSec"
 }
 
+private final class DnsGateTitlebarLoadingContainerView: NSView {
+    var onLayout: (() -> Void)?
+
+    override func layout() {
+        super.layout()
+        onLayout?()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onLayout?()
+    }
+}
+
+private final class DnsGateTitlebarLoadingController: NSTitlebarAccessoryViewController {
+    private let trackWidth: CGFloat = 96
+    private let trackHeight: CGFloat = 5
+    private let trackView = NSView()
+    private let fillView = NSView()
+    private var progressTimer: Timer?
+    private var progress: CGFloat = 0
+    private var generation: UInt64 = 0
+    private var isLoading = false
+
+    init() {
+        super.init(nibName: nil, bundle: nil)
+        self.layoutAttribute = .right
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        progressTimer?.invalidate()
+        progressTimer = nil
+    }
+
+    override func loadView() {
+        let container = DnsGateTitlebarLoadingContainerView(frame: NSRect(x: 0, y: 0, width: 108, height: 32))
+        container.onLayout = { [weak self] in
+            self?.layoutTrack()
+        }
+
+        trackView.wantsLayer = true
+        trackView.layer?.cornerRadius = trackHeight / 2
+        trackView.layer?.masksToBounds = true
+        trackView.alphaValue = 0
+        trackView.isHidden = true
+
+        fillView.wantsLayer = true
+        fillView.layer?.cornerRadius = trackHeight / 2
+        fillView.frame = NSRect(x: 0, y: 0, width: 0, height: trackHeight)
+        trackView.addSubview(fillView)
+        container.addSubview(trackView)
+        self.view = container
+        layoutTrack()
+    }
+
+    private func layoutTrack() {
+        let bounds = view.bounds
+        guard bounds.height > 0 else { return }
+        let x = max(0, floor((bounds.width - trackWidth) / 2))
+        let y = round((bounds.height - trackHeight) / 2)
+        trackView.frame = NSRect(x: x, y: y, width: trackWidth, height: trackHeight)
+        trackView.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.14).cgColor
+        fillView.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+        if !isLoading && trackView.isHidden {
+            fillView.frame = NSRect(x: 0, y: 0, width: 0, height: trackHeight)
+        }
+    }
+
+    func beginLoading() {
+        generation &+= 1
+        progressTimer?.invalidate()
+        progressTimer = nil
+        isLoading = true
+        progress = 0.08
+        layoutTrack()
+
+        trackView.isHidden = false
+        trackView.alphaValue = 1
+        fillView.frame = NSRect(x: 0, y: 0, width: trackWidth * progress, height: trackHeight)
+
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { [weak self] _ in
+            guard let self = self, self.isLoading else { return }
+            self.progress += (0.88 - self.progress) * 0.045
+            self.fillView.frame = NSRect(x: 0, y: 0, width: self.trackWidth * self.progress, height: self.trackHeight)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        progressTimer = timer
+    }
+
+    func completeAndHide(completion: @escaping () -> Void) {
+        generation &+= 1
+        let gen = generation
+        progressTimer?.invalidate()
+        progressTimer = nil
+        isLoading = false
+
+        guard !trackView.isHidden else {
+            completion()
+            return
+        }
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let fillDuration: TimeInterval = reduceMotion ? 0.04 : 0.18
+        let fadeDuration: TimeInterval = reduceMotion ? 0.04 : 0.20
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = fillDuration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            fillView.animator().frame = NSRect(x: 0, y: 0, width: trackWidth, height: trackHeight)
+        }, completionHandler: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self = self, self.generation == gen else { return }
+                completion()
+                NSAnimationContext.runAnimationGroup({ ctx in
+                    ctx.duration = fadeDuration
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    self.trackView.animator().alphaValue = 0
+                }, completionHandler: { [weak self] in
+                    DispatchQueue.main.async {
+                        guard let self = self, self.generation == gen else { return }
+                        self.trackView.isHidden = true
+                        self.fillView.frame = NSRect(x: 0, y: 0, width: 0, height: self.trackHeight)
+                    }
+                })
+            }
+        })
+    }
+
+    func cancelImmediate() {
+        generation &+= 1
+        progressTimer?.invalidate()
+        progressTimer = nil
+        isLoading = false
+        trackView.alphaValue = 0
+        trackView.isHidden = true
+        fillView.frame = NSRect(x: 0, y: 0, width: 0, height: trackHeight)
+    }
+}
+
 // Isolated dnsgate module: drives the embedded Go cfwarpd daemon (usque MASQUE
 // utun + AdGuard dnsproxy local DoH) over /var/run/pathp-dnsgate.sock.
 final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppModule {
@@ -17,6 +161,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     var onWindowStateChanged: (() -> Void)?
 
     private var window: NSWindow?
+    private var loadingBarController: DnsGateTitlebarLoadingController?
     private let service = DnsGateProbeService()
     private let tracker = ProcessTracker()
 
@@ -43,6 +188,8 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     private var isProbing = false
     private var pendingReprobe = false
     private var isRunningAction = false
+    private var isEngineLoading = false
+    private var loadingGeneration: UInt64 = 0
     private var hasPromptedDaemonSetup = false
     private var isPresentingSetupSheet = false
     private var suppressInitialAutofocus = false
@@ -216,6 +363,10 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         isProbing = false
         pendingReprobe = false
         isManualProbeInFlight = false
+        isEngineLoading = false
+        isRunningAction = false
+        loadingGeneration &+= 1
+        loadingBarController?.cancelImmediate()
         probeFeedbackResetWorkItem?.cancel()
         probeFeedbackResetWorkItem = nil
         probeNowButton?.isEnabled = true
@@ -277,6 +428,9 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         w.delegate = self
         w.isReleasedWhenClosed = false
         WindowPinHelper.attach(to: w, moduleId: moduleId)
+        let barController = DnsGateTitlebarLoadingController()
+        w.addTitlebarAccessoryViewController(barController)
+        self.loadingBarController = barController
         w.center()
 
         let cv = w.contentView!
@@ -543,9 +697,11 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     private func checkDaemonOnOpenIfNeeded() {
         service.checkInstallEnvironment { [weak self] state, officialWarpLoaded in
             guard let self = self else { return }
-            let ready = (state == .ready)
-            self.setupButton?.isHidden = ready
-            self.detailsButton?.isHidden = !ready
+            if !self.isEngineLoading {
+                let ready = (state == .ready)
+                self.setupButton?.isHidden = ready
+                self.detailsButton?.isHidden = !ready
+            }
             guard !self.hasPromptedDaemonSetup,
                   !self.isPresentingSetupSheet,
                   self.isWindowVisible,
@@ -590,28 +746,79 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         }
     }
 
+    private func beginEngineLoading() {
+        isEngineLoading = true
+        loadingGeneration &+= 1
+        setControlsEnabled(false)
+        loadingBarController?.beginLoading()
+    }
+
+    private func settleAndFinishEngineLoading(
+        probeMode: NextDnsProbeMode? = nil,
+        commitBeforeUI: (() -> Void)? = nil,
+        afterUISettled: (() -> Void)? = nil
+    ) {
+        let gen = loadingGeneration
+        let pid = currentProfileId
+        let dev = currentDeviceName
+        let mode = probeMode ?? currentProbeMode
+        let settleTracker = ProcessTracker()
+
+        service.runSample(profileId: pid, deviceName: dev, probeMode: mode, tracker: settleTracker) { [weak self] sample in
+            guard let self = self, self.loadingGeneration == gen else { return }
+            let finish = { [weak self] in
+                guard let self = self, self.loadingGeneration == gen else { return }
+                commitBeforeUI?()
+                self.isRunningAction = false
+                self.isEngineLoading = false
+                self.setControlsEnabled(true)
+                self.latestSample = sample
+                self.applySampleToUI(sample)
+                afterUISettled?()
+                self.syncPollTimer()
+            }
+            if let bar = self.loadingBarController {
+                bar.completeAndHide(completion: finish)
+            } else {
+                finish()
+            }
+        }
+    }
+
     private func runDaemonInstallFlow(stopOfficialWarp: Bool) {
         guard !isRunningAction else { return }
         isRunningAction = true
         setControlsEnabled(false)
+        let gen = loadingGeneration
 
         service.installOrRepairDaemon(
             profileId: currentProfileId,
             deviceName: currentDeviceName,
             dnsMode: currentProbeMode,
-            stopOfficialWarp: stopOfficialWarp
+            stopOfficialWarp: stopOfficialWarp,
+            onAuthorized: { [weak self] in
+                guard let self = self, self.isRunningAction, self.loadingGeneration == gen else { return }
+                self.beginEngineLoading()
+            }
         ) { [weak self] result in
             guard let self = self else { return }
-            self.isRunningAction = false
-            self.setControlsEnabled(true)
             switch result {
             case .success:
-                self.setupButton?.isHidden = true
-                self.detailsButton?.isHidden = false
-                self.triggerProbe()
+                if !self.isEngineLoading {
+                    self.beginEngineLoading()
+                }
+                self.settleAndFinishEngineLoading()
             case .failure(let err):
-                self.presentActionError(title: "Daemon Setup Failed", message: err.localizedDescription)
-                self.triggerProbe()
+                if self.isEngineLoading {
+                    self.settleAndFinishEngineLoading(afterUISettled: { [weak self] in
+                        self?.presentActionError(title: "Daemon Setup Failed", message: err.localizedDescription)
+                    })
+                } else {
+                    self.isRunningAction = false
+                    self.setControlsEnabled(true)
+                    self.presentActionError(title: "Daemon Setup Failed", message: err.localizedDescription)
+                    self.triggerProbe()
+                }
             }
         }
     }
@@ -622,6 +829,8 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         dnsUpstreamPopup?.isEnabled = enabled && (currentProbeMode != .systemDefault)
         nextDnsToggle?.isEnabled = enabled
         setupButton?.isEnabled = enabled
+        detailsButton?.isEnabled = enabled
+        probeNowButton?.isEnabled = enabled
     }
 
     private func syncPollTimer() {
@@ -641,6 +850,9 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             probeNowButton?.title = "Probe"
             return
         }
+        if isEngineLoading {
+            return
+        }
         if isProbing {
             pendingReprobe = true
             return
@@ -655,6 +867,9 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         service.runSample(profileId: pid, deviceName: dev, probeMode: mode, tracker: tracker) { [weak self] sample in
             guard let self = self else { return }
             self.isProbing = false
+            if self.isEngineLoading {
+                return
+            }
             self.latestSample = sample
             self.applySampleToUI(sample)
             if self.isManualProbeInFlight && !self.pendingReprobe {
@@ -1021,25 +1236,29 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             return
         }
         let turnOn = (sender.state == .on)
+        // Keep switch in its previous state until the loading bar completes.
+        sender.state = turnOn ? .off : .on
         let cmd = turnOn ? "start" : "stop"
         isRunningAction = true
-        setControlsEnabled(false)
+        beginEngineLoading()
 
         service.runDaemonCommand(cmd: cmd) { [weak self] result in
             guard let self = self else { return }
-            self.isRunningAction = false
-            self.setControlsEnabled(true)
-            if case .success(let rep) = result, let st = rep.status {
-                let active = Self.isDaemonRoutingActive(st)
-                if active != self.isDaemonActive {
-                    self.isDaemonActive = active
-                    self.onWindowStateChanged?()
-                }
-            } else if case .failure(let err) = result {
-                sender.state = turnOn ? .off : .on
-                self.presentActionError(title: "WARP Toggle Failed", message: err.localizedDescription)
+            switch result {
+            case .success(let rep):
+                self.settleAndFinishEngineLoading(commitBeforeUI: { [weak self] in
+                    guard let self = self, let st = rep.status else { return }
+                    let active = Self.isDaemonRoutingActive(st)
+                    if active != self.isDaemonActive {
+                        self.isDaemonActive = active
+                        self.onWindowStateChanged?()
+                    }
+                })
+            case .failure(let err):
+                self.settleAndFinishEngineLoading(afterUISettled: { [weak self] in
+                    self?.presentActionError(title: "WARP Toggle Failed", message: err.localizedDescription)
+                })
             }
-            self.triggerProbe()
         }
     }
 
@@ -1052,28 +1271,30 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         case 1: // Reconnect tunnel
             guard !isRunningAction else { return }
             isRunningAction = true
-            setControlsEnabled(false)
+            beginEngineLoading()
             service.runDaemonCommand(cmd: "restart") { [weak self] result in
                 guard let self = self else { return }
-                self.isRunningAction = false
-                self.setControlsEnabled(true)
                 if case .failure(let err) = result {
-                    self.presentActionError(title: "Reconnect Failed", message: err.localizedDescription)
+                    self.settleAndFinishEngineLoading(afterUISettled: { [weak self] in
+                        self?.presentActionError(title: "Reconnect Failed", message: err.localizedDescription)
+                    })
+                } else {
+                    self.settleAndFinishEngineLoading()
                 }
-                self.triggerProbe()
             }
         case 2: // Re-register WARP identity
             guard !isRunningAction else { return }
             isRunningAction = true
-            setControlsEnabled(false)
+            beginEngineLoading()
             service.reRegisterIdentity { [weak self] result in
                 guard let self = self else { return }
-                self.isRunningAction = false
-                self.setControlsEnabled(true)
                 if case .failure(let err) = result {
-                    self.presentActionError(title: "WARP Registration Failed", message: err.localizedDescription)
+                    self.settleAndFinishEngineLoading(afterUISettled: { [weak self] in
+                        self?.presentActionError(title: "WARP Registration Failed", message: err.localizedDescription)
+                    })
+                } else {
+                    self.settleAndFinishEngineLoading()
                 }
-                self.triggerProbe()
             }
         case 3: // Setup / update daemon
             setupDaemonClicked()
@@ -1090,14 +1311,29 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
                 guard let self = self, resp == .alertFirstButtonReturn else { return }
                 self.isRunningAction = true
                 self.setControlsEnabled(false)
-                self.service.uninstallDaemon { [weak self] res in
+                let gen = self.loadingGeneration
+                self.service.uninstallDaemon(onAuthorized: { [weak self] in
+                    guard let self = self, self.isRunningAction, self.loadingGeneration == gen else { return }
+                    self.beginEngineLoading()
+                }) { [weak self] res in
                     guard let self = self else { return }
-                    self.isRunningAction = false
-                    self.setControlsEnabled(true)
                     if case .failure(let err) = res {
-                        self.presentActionError(title: "Uninstall Failed", message: err.localizedDescription)
+                        if self.isEngineLoading {
+                            self.settleAndFinishEngineLoading(afterUISettled: { [weak self] in
+                                self?.presentActionError(title: "Uninstall Failed", message: err.localizedDescription)
+                            })
+                        } else {
+                            self.isRunningAction = false
+                            self.setControlsEnabled(true)
+                            self.presentActionError(title: "Uninstall Failed", message: err.localizedDescription)
+                            self.triggerProbe()
+                        }
+                    } else {
+                        if !self.isEngineLoading {
+                            self.beginEngineLoading()
+                        }
+                        self.settleAndFinishEngineLoading()
                     }
-                    self.triggerProbe()
                 }
             }
         default:
@@ -1112,47 +1348,58 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
 
     @objc private func dnsUpstreamChanged(_ sender: NSPopUpButton) {
         let upstream: NextDnsProbeMode = (sender.indexOfSelectedItem == 1) ? .cloudflare : .nextdns
-        UserDefaults.standard.set(upstream.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
         if nextDnsToggle?.state == .on {
             applyProbeMode(upstream)
+        } else {
+            UserDefaults.standard.set(upstream.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
         }
     }
 
     private func applyProbeMode(_ mode: NextDnsProbeMode) {
+        guard !isRunningAction else { return }
         _ = commitProfileId(triggerNewProbe: false)
         _ = commitDeviceName(triggerNewProbe: false)
-        if mode != .systemDefault {
-            UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
-            dnsUpstreamPopup?.selectItem(at: mode == .cloudflare ? 1 : 0)
-        }
-        let encryptedOn = (mode != .systemDefault)
-        nextDnsToggle?.state = encryptedOn ? .on : .off
-        dnsUpstreamPopup?.isEnabled = encryptedOn && !isRunningAction
-        UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.probeMode)
 
-        guard latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate else {
-            triggerProbe()
+        // Hold existing UI states until the loading bar finishes.
+        let prevProbe = currentProbeMode
+        let prevUpstream = currentSelectedUpstream
+        nextDnsToggle?.state = (prevProbe != .systemDefault) ? .on : .off
+        dnsUpstreamPopup?.selectItem(at: prevUpstream == .cloudflare ? 1 : 0)
+
+        let daemonReady = latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate
+        isRunningAction = true
+        beginEngineLoading()
+
+        let commitNewMode = {
+            if mode != .systemDefault {
+                UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+            }
+            UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.probeMode)
+        }
+
+        if !daemonReady {
+            settleAndFinishEngineLoading(probeMode: mode, commitBeforeUI: commitNewMode)
             return
         }
 
-        guard !isRunningAction else { return }
-        isRunningAction = true
-        setControlsEnabled(false)
-
         service.runDaemonCommand(cmd: "dns", args: [mode.rawValue]) { [weak self] result in
             guard let self = self else { return }
-            self.isRunningAction = false
-            self.setControlsEnabled(true)
-            if case .success(let rep) = result, let st = rep.status {
-                let active = Self.isDaemonRoutingActive(st)
-                if active != self.isDaemonActive {
-                    self.isDaemonActive = active
-                    self.onWindowStateChanged?()
-                }
-            } else if case .failure(let err) = result {
-                self.presentActionError(title: "DNS Switch Failed", message: err.localizedDescription)
+            switch result {
+            case .success(let rep):
+                self.settleAndFinishEngineLoading(probeMode: mode, commitBeforeUI: { [weak self] in
+                    commitNewMode()
+                    guard let self = self, let st = rep.status else { return }
+                    let active = Self.isDaemonRoutingActive(st)
+                    if active != self.isDaemonActive {
+                        self.isDaemonActive = active
+                        self.onWindowStateChanged?()
+                    }
+                })
+            case .failure(let err):
+                self.settleAndFinishEngineLoading(probeMode: prevProbe, afterUISettled: { [weak self] in
+                    self?.presentActionError(title: "DNS Switch Failed", message: err.localizedDescription)
+                })
             }
-            self.triggerProbe()
         }
     }
 }
