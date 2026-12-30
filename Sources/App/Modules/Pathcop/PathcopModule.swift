@@ -365,7 +365,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
             cb.controlSize = .small
             cb.font = .systemFont(ofSize: 12)
             cb.identifier = NSUserInterfaceItemIdentifier(item.id)
-            cb.frame = NSRect(x: 0, y: CGFloat(idx) * 21 + 2, width: 244, height: 18)
+            cb.frame = NSRect(x: 0, y: CGFloat(idx) * 21 + 2, width: 198, height: 18)
             subContainer.addSubview(cb)
             subs.append(cb)
         }
@@ -383,7 +383,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
     private func buildWindow() {
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 274),
+            contentRect: NSRect(x: 0, y: 0, width: 264, height: 274),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -393,12 +393,12 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         w.isReleasedWhenClosed = false
         WindowPinHelper.attach(to: w, moduleId: moduleId)
 
-        let root = PathcopFlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 274))
+        let root = PathcopFlippedView(frame: NSRect(x: 0, y: 0, width: 264, height: 274))
         w.contentView = root
 
         let title = NSTextField(labelWithString: "Finder menu items")
         title.font = .boldSystemFont(ofSize: 13)
-        title.frame = NSRect(x: 20, y: 18, width: 280, height: 20)
+        title.frame = NSRect(x: 18, y: 18, width: 228, height: 20)
         root.addSubview(title)
         self.titleLabel = title
 
@@ -444,6 +444,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
         let hint = NSTextField(wrappingLabelWithString: "Right-click anywhere in Finder. Enable pathp first under System Settings > General > Login Items & Extensions > Finder Extensions.")
         hint.font = .systemFont(ofSize: 11)
+        hint.preferredMaxLayoutWidth = 228
         hint.textColor = .secondaryLabelColor
         root.addSubview(hint)
         self.hintLabel = hint
@@ -509,18 +510,21 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
         for row in optionRows {
             let expanded = expandedRows.contains(row.key)
-            arrows.append(NSRect(x: 16, y: y + 2, width: 18, height: 18))
-            mains.append(NSRect(x: 36, y: y + 1, width: 264, height: 20))
+            arrows.append(NSRect(x: 14, y: y + 2, width: 18, height: 18))
+            mains.append(NSRect(x: 34, y: y + 1, width: 214, height: 20))
             y += 23
             let subH: CGFloat = expanded ? row.submenuHeight : 0
-            subs.append(NSRect(x: 54, y: y, width: 246, height: subH))
+            subs.append(NSRect(x: 52, y: y, width: 198, height: subH))
             y += subH + (expanded ? 4 : 2)
         }
 
         y += 8
-        let hintFrame = NSRect(x: 20, y: y, width: 280, height: 60)
-        y += 68
-        let quitFrame = NSRect(x: 20, y: y, width: 120, height: 28)
+        let hintWidth: CGFloat = 228
+        let fittedHint = ceil(hintLabel.sizeThatFits(NSSize(width: hintWidth, height: 240)).height)
+        let hintHeight = max(44, fittedHint + 2)
+        let hintFrame = NSRect(x: 18, y: y, width: hintWidth, height: hintHeight)
+        y += hintHeight + 10
+        let quitFrame = NSRect(x: 18, y: y, width: 120, height: 28)
         y += 44
         return (y, arrows, mains, subs, hintFrame, quitFrame)
     }
@@ -529,7 +533,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         guard let w = window else { return }
         let layout = computeLayoutFrames()
         let oldFrame = w.frame
-        let targetContentSize = NSSize(width: 320, height: layout.contentHeight)
+        let targetContentSize = NSSize(width: 264, height: layout.contentHeight)
         let targetFrameSize = w.frameRect(forContentRect: NSRect(origin: .zero, size: targetContentSize)).size
         let newOriginY = oldFrame.maxY - targetFrameSize.height
         let targetWindowFrame = NSRect(
