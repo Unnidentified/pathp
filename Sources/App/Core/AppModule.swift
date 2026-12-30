@@ -8,6 +8,7 @@ protocol AppModule: AnyObject {
     var isVerifyingWork: Bool { get }
     var activeWorkQuitWarning: String? { get }
     var hasOwnStatusItem: Bool { get }
+    var statusItemScreenFrame: NSRect? { get }
     var showInCoordinatorMenu: Bool { get }
     var isSupportedOnCurrentHost: Bool { get }
     var canOpenFromConfig: Bool { get }
@@ -21,6 +22,7 @@ protocol AppModule: AnyObject {
     func disableModule()
     func cancelActiveWork()
     func stopForAppTermination(isSystemShutdown: Bool)
+    func dismissOwnPopoverImmediately()
 }
 
 extension AppModule {
@@ -28,6 +30,7 @@ extension AppModule {
     var isVerifyingWork: Bool { false }
     var activeWorkQuitWarning: String? { nil }
     var hasOwnStatusItem: Bool { false }
+    var statusItemScreenFrame: NSRect? { nil }
     var showInCoordinatorMenu: Bool { true }
     var isSupportedOnCurrentHost: Bool { true }
     var canOpenFromConfig: Bool { isSupportedOnCurrentHost }
@@ -37,6 +40,7 @@ extension AppModule {
     func disableModule() {}
     func cancelActiveWork() {}
     func stopForAppTermination(isSystemShutdown: Bool) {}
+    func dismissOwnPopoverImmediately() {}
 }
 
 struct ModuleDescriptor {
@@ -61,6 +65,8 @@ protocol ModuleToggleHost: AnyObject {
     func primaryModuleDescriptors() -> [ModuleDescriptor]
     func setPrimaryModule(_ id: String, enabled: Bool) -> Bool
     func openPrimaryModule(_ id: String)
+    func isCoordinatorStatusItemHit(at screenPoint: NSPoint) -> Bool
+    func dismissCoordinatorPopoverImmediately()
 }
 
 protocol ModuleToggleHostAware: AnyObject {

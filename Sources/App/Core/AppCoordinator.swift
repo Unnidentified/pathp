@@ -94,6 +94,17 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         openModule(id: id)
     }
 
+    func isCoordinatorStatusItemHit(at screenPoint: NSPoint) -> Bool {
+        guard let button = statusItem?.button, let window = button.window else { return false }
+        let frameInWindow = button.convert(button.bounds, to: nil)
+        let screenFrame = window.convertToScreen(frameInWindow)
+        return screenFrame.insetBy(dx: -4, dy: -2).contains(screenPoint)
+    }
+
+    func dismissCoordinatorPopoverImmediately() {
+        statusMenuPopover?.close(immediate: true)
+    }
+
     init(primaryModules: [AppModule], utilityModules: [AppModule], defaultLaunchModuleId: String) {
         self.primaryModules = primaryModules
         self.utilityModules = utilityModules
@@ -243,6 +254,20 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let popover = StatusMenuPopover()
         popover.setItems(statusMenuPopoverItems())
+        popover.onWillShow = { [weak self] in
+            guard let self = self else { return }
+            for module in self.primaryModules where module.hasOwnStatusItem {
+                module.dismissOwnPopoverImmediately()
+            }
+        }
+        popover.shouldDeferDismissOnMouseDown = { [weak self] _ in
+            guard let self = self else { return false }
+            let point = NSEvent.mouseLocation
+            return self.primaryModules.contains { module in
+                guard module.hasOwnStatusItem, let frame = module.statusItemScreenFrame else { return false }
+                return frame.insetBy(dx: -4, dy: -2).contains(point)
+            }
+        }
         statusMenuPopover = popover
 
         if let btn = statusItem?.button {

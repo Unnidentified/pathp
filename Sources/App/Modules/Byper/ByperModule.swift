@@ -22,6 +22,7 @@ final class ByperModule: AppModule, ModuleToggleHostAware {
     var isSupportedOnCurrentHost: Bool { true }
     var isWindowVisible: Bool { false }
     var canOpenFromConfig: Bool { host?.isRunning == true }
+    var statusItemScreenFrame: NSRect? { host?.statusItemScreenFrame }
 
     var statusNote: String? {
         if blockedByStandalone || ByperHostController.standaloneAppRunning() {
@@ -63,6 +64,12 @@ final class ByperModule: AppModule, ModuleToggleHostAware {
         )
         self.host = controller
         controller.start()
+        controller.popover?.onWillShow = { [weak self] in
+            self?.toggleHost?.dismissCoordinatorPopoverImmediately()
+        }
+        controller.popover?.shouldDeferDismissOnMouseDown = { [weak self] _ in
+            self?.toggleHost?.isCoordinatorStatusItemHit(at: NSEvent.mouseLocation) ?? false
+        }
     }
 
     func disableModule() {
@@ -76,6 +83,10 @@ final class ByperModule: AppModule, ModuleToggleHostAware {
     func showWindow() {
         guard host?.isRunning == true else { return }
         host?.togglePopover()
+    }
+
+    func dismissOwnPopoverImmediately() {
+        host?.closePopover(immediate: true)
     }
 
     func stopForAppTermination(isSystemShutdown: Bool) {
