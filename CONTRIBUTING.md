@@ -16,7 +16,7 @@ bash -n build.sh build-split.sh release.sh scripts/render-cask.sh scripts/sync-b
 python3 scripts/check-style.py
 SDK=$(xcrun --show-sdk-path)
 mkdir -p build
-swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Sources/App/Modules/Paper/PaperStore.swift Tests/run-tests.swift && ./build/run-tests
+swiftc -sdk "$SDK" -o build/run-tests Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Sources/App/Modules/Squares/SquaresStore.swift Tests/run-tests.swift && ./build/run-tests
 ./build-split.sh
 codesign -v --deep --strict pathp-arm.app pathp-intel.app
 ```

@@ -10,7 +10,7 @@ let coordinator = AppCoordinator(
         PathcopModule(),
         ByperModule(),
         DnsGateModule(),
-        PaperModule()
+        SquaresModule()
     ],
     utilityModules: [
         ConfigModule()

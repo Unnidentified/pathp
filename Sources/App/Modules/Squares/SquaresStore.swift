@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-enum PaperRetention: String, Codable, CaseIterable {
+enum SquaresRetention: String, Codable, CaseIterable {
     case fifteenMinutes = "15m"
     case oneHour = "1h"
     case sixHours = "6h"
@@ -35,20 +35,20 @@ enum PaperRetention: String, Codable, CaseIterable {
     }
 }
 
-enum PaperCopyMode: String, Codable {
+enum SquaresCopyMode: String, Codable {
     case onFirstClick = "firstClick"
     case expandedButtonOnly = "expandedButtonOnly"
 }
 
-struct PaperSettings: Codable, Equatable {
-    var retention: PaperRetention = .always
-    var copyMode: PaperCopyMode = .onFirstClick
+struct SquaresSettings: Codable, Equatable {
+    var retention: SquaresRetention = .always
+    var copyMode: SquaresCopyMode = .onFirstClick
     var expandOnClick: Bool = true
     var isPaused: Bool = false
 
     init(
-        retention: PaperRetention = .always,
-        copyMode: PaperCopyMode = .onFirstClick,
+        retention: SquaresRetention = .always,
+        copyMode: SquaresCopyMode = .onFirstClick,
         expandOnClick: Bool = true,
         isPaused: Bool = false
     ) {
@@ -61,8 +61,8 @@ struct PaperSettings: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.retention = (try? c.decode(PaperRetention.self, forKey: .retention)) ?? .always
-        self.copyMode = (try? c.decode(PaperCopyMode.self, forKey: .copyMode)) ?? .onFirstClick
+        self.retention = (try? c.decode(SquaresRetention.self, forKey: .retention)) ?? .always
+        self.copyMode = (try? c.decode(SquaresCopyMode.self, forKey: .copyMode)) ?? .onFirstClick
         self.expandOnClick = (try? c.decode(Bool.self, forKey: .expandOnClick)) ?? true
         self.isPaused = (try? c.decode(Bool.self, forKey: .isPaused)) ?? false
         self.normalize()
@@ -76,7 +76,7 @@ struct PaperSettings: Codable, Equatable {
     }
 }
 
-struct PaperEntry: Codable, Equatable, Identifiable {
+struct SquaresEntry: Codable, Equatable, Identifiable {
     let id: UUID
     let text: String
     var copiedAt: Date
@@ -97,12 +97,12 @@ struct PaperEntry: Codable, Equatable, Identifiable {
     }
 }
 
-struct PaperSnapshot: Codable, Equatable {
+struct SquaresSnapshot: Codable, Equatable {
     var version: Int = 1
-    var settings: PaperSettings = PaperSettings()
-    var entries: [PaperEntry] = []
+    var settings: SquaresSettings = SquaresSettings()
+    var entries: [SquaresEntry] = []
 
-    init(version: Int = 1, settings: PaperSettings = PaperSettings(), entries: [PaperEntry] = []) {
+    init(version: Int = 1, settings: SquaresSettings = SquaresSettings(), entries: [SquaresEntry] = []) {
         self.version = version
         self.settings = settings
         self.entries = entries
@@ -111,12 +111,12 @@ struct PaperSnapshot: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.version = (try? c.decode(Int.self, forKey: .version)) ?? 1
-        self.settings = (try? c.decode(PaperSettings.self, forKey: .settings)) ?? PaperSettings()
-        self.entries = (try? c.decode([PaperEntry].self, forKey: .entries)) ?? []
+        self.settings = (try? c.decode(SquaresSettings.self, forKey: .settings)) ?? SquaresSettings()
+        self.entries = (try? c.decode([SquaresEntry].self, forKey: .entries)) ?? []
     }
 }
 
-final class PaperStore {
+final class SquaresStore {
     static let maxEntryCharacters = 32_768
     static let maxEntries = 100
 
@@ -128,13 +128,14 @@ final class PaperStore {
     ]
 
     let fileURL: URL
+    let legacyFileURL: URL?
     private let nowProvider: () -> Date
-    private(set) var settings: PaperSettings
-    private(set) var entries: [PaperEntry]
+    private(set) var settings: SquaresSettings
+    private(set) var entries: [SquaresEntry]
 
     static func defaultFileURL() -> URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/pathp/paper.json", isDirectory: false)
+            .appendingPathComponent("Library/Application Support/pathp/squares.json", isDirectory: false)
     }
 
     static func shouldIgnorePasteboard(types: [String]) -> Bool {
@@ -144,18 +145,67 @@ final class PaperStore {
         return false
     }
 
-    init(fileURL: URL = PaperStore.defaultFileURL(), now: @escaping () -> Date = Date.init) {
+    static func migrateLegacyUserDefaults(defaults: UserDefaults = .standard) {
+        let keyPairs = [
+            ("module.paper.enabled", "module.squares.enabled"),
+            ("module.paper.pinned", "module.squares.pinned")
+        ]
+        for (oldKey, newKey) in keyPairs {
+            if let oldVal = defaults.object(forKey: oldKey) {
+                if defaults.object(forKey: newKey) == nil {
+                    defaults.set(oldVal, forKey: newKey)
+                }
+                defaults.removeObject(forKey: oldKey)
+            }
+        }
+    }
+
+    init(
+        fileURL: URL = SquaresStore.defaultFileURL(),
+        legacyFileURL: URL? = nil,
+        now: @escaping () -> Date = Date.init
+    ) {
         self.fileURL = fileURL
+        if let legacyFileURL = legacyFileURL {
+            self.legacyFileURL = legacyFileURL
+        } else if fileURL.lastPathComponent == "squares.json" {
+            self.legacyFileURL = fileURL.deletingLastPathComponent().appendingPathComponent("paper.json", isDirectory: false)
+        } else {
+            self.legacyFileURL = nil
+        }
         self.nowProvider = now
-        self.settings = PaperSettings()
+        self.settings = SquaresSettings()
         self.entries = []
     }
 
+    func migrateLegacyFileIfNeeded() {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: fileURL.path),
+              let oldURL = legacyFileURL,
+              fm.fileExists(atPath: oldURL.path) else {
+            return
+        }
+        let dir = fileURL.deletingLastPathComponent()
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            try fm.moveItem(at: oldURL, to: fileURL)
+        } catch {
+            do {
+                try fm.copyItem(at: oldURL, to: fileURL)
+                try? fm.removeItem(at: oldURL)
+            } catch {
+                return
+            }
+        }
+        _ = chmod(fileURL.path, 0o600)
+    }
+
     func load() {
+        migrateLegacyFileIfNeeded()
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path),
               let data = try? Data(contentsOf: fileURL),
-              var decoded = try? JSONDecoder.paperDecoder.decode(PaperSnapshot.self, from: data) else {
+              var decoded = try? JSONDecoder.squaresDecoder.decode(SquaresSnapshot.self, from: data) else {
             return
         }
         let originalCount = decoded.entries.count
@@ -192,7 +242,7 @@ final class PaperStore {
 
         let existingId = entries.first(where: { $0.text == text })?.id ?? UUID()
         entries.removeAll { $0.text == text }
-        entries.insert(PaperEntry(id: existingId, text: text, copiedAt: ts), at: 0)
+        entries.insert(SquaresEntry(id: existingId, text: text, copiedAt: ts), at: 0)
         if entries.count > Self.maxEntries {
             entries = Array(entries.prefix(Self.maxEntries))
         }
@@ -215,7 +265,7 @@ final class PaperStore {
         return changed
     }
 
-    func setRetention(_ retention: PaperRetention, at date: Date? = nil) {
+    func setRetention(_ retention: SquaresRetention, at date: Date? = nil) {
         settings.retention = retention
         _ = pruneExpired(at: date ?? nowProvider(), saveIfChanged: false)
         save()
@@ -227,7 +277,7 @@ final class PaperStore {
         save()
     }
 
-    func setCopyMode(_ mode: PaperCopyMode) {
+    func setCopyMode(_ mode: SquaresCopyMode) {
         if !settings.expandOnClick && mode == .expandedButtonOnly {
             settings.copyMode = .onFirstClick
         } else {
@@ -252,10 +302,10 @@ final class PaperStore {
         let dir = fileURL.deletingLastPathComponent()
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        var snapshot = PaperSnapshot(version: 1, settings: settings, entries: entries)
+        var snapshot = SquaresSnapshot(version: 1, settings: settings, entries: entries)
         snapshot.settings.normalize()
 
-        guard let data = try? JSONEncoder.paperEncoder.encode(snapshot) else { return }
+        guard let data = try? JSONEncoder.squaresEncoder.encode(snapshot) else { return }
         let tmpURL = dir.appendingPathComponent(".\(fileURL.lastPathComponent).tmp.\(UUID().uuidString)")
         let created = fm.createFile(
             atPath: tmpURL.path,
@@ -276,7 +326,7 @@ final class PaperStore {
 }
 
 private extension JSONEncoder {
-    static let paperEncoder: JSONEncoder = {
+    static let squaresEncoder: JSONEncoder = {
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         return enc
@@ -284,7 +334,7 @@ private extension JSONEncoder {
 }
 
 private extension JSONDecoder {
-    static let paperDecoder: JSONDecoder = {
+    static let squaresDecoder: JSONDecoder = {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         return dec
