@@ -977,6 +977,80 @@ func testPathcopPrefsDefaults() {
     expect(decoded == def, "partial JSON decode should match PathcopPrefs defaults")
 }
 
+func testCoordinatorMenuLogic() {
+    let allIds = ["adbpull", "adbpush", "pathcop", "byper", "dnsgate", "squares", "papers", "textext"]
+    let eligibleIds = ["adbpull", "adbpush", "pathcop", "dnsgate", "squares", "papers", "textext"]
+    let suiteName = "com.gefaass.pathp.menu.test.\(UUID().uuidString)"
+    guard let ud = UserDefaults(suiteName: suiteName) else {
+        expect(false, "failed to create test UserDefaults suite")
+        return
+    }
+    defer { ud.removePersistentDomain(forName: suiteName) }
+
+    // 1. Popover ordering & preserving hidden/disabled slots on partial reorder
+    expect(CoordinatorMenuLogic.orderedModuleIds(allIds: allIds, defaults: ud) == allIds, "fresh order should match default module list")
+    expect(!CoordinatorMenuLogic.isHiddenInMenu("papers", defaults: ud), "modules should default visible in menu")
+    CoordinatorMenuLogic.setHiddenInMenu("byper", hidden: true, defaults: ud)
+    expect(CoordinatorMenuLogic.isHiddenInMenu("byper", defaults: ud), "hidden flag should persist")
+
+    let visibleSubset = ["adbpull", "adbpush", "pathcop", "dnsgate", "squares", "papers", "textext"]
+    let reorderedVisible = ["papers", "textext", "adbpull", "adbpush", "pathcop", "dnsgate", "squares"]
+    let fullAfter = CoordinatorMenuLogic.saveReorderedVisibleIds(reorderedVisible, allIds: allIds, defaults: ud)
+    expect(fullAfter == ["papers", "textext", "adbpull", "byper", "adbpush", "pathcop", "dnsgate", "squares"], "hidden/non-menu slot (byper) should stay in its relative position")
+    expect(CoordinatorMenuLogic.orderedModuleIds(allIds: allIds, defaults: ud) == fullAfter, "saved popover order should round-trip")
+
+    // 2. Standalone #N menubar icons: sequential vs custom numbering & reordering
+    var settings = CoordinatorMenuLogic.loadMenubarIconSettings(eligibleIds: eligibleIds, defaults: ud)
+    expect(settings.numberingMode == .sequential, "menubar icon numbering should default to sequential")
+    expect(settings.order == eligibleIds, "menubar icon order should default to eligibleIds")
+    expect(settings.enabledIds.isEmpty, "menubar icons should default disabled")
+
+    CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "squares", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "papers", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "dnsgate", in: &settings, eligibleIds: eligibleIds)
+
+    let enabledMods = Set(eligibleIds)
+    let seqBadges = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: settings, eligibleIds: eligibleIds, enabledModuleIds: enabledMods)
+    expect(seqBadges == [
+        MenubarIconBadge(moduleId: "dnsgate", number: 1),
+        MenubarIconBadge(moduleId: "squares", number: 2),
+        MenubarIconBadge(moduleId: "papers", number: 3)
+    ], "sequential badges should follow order and number 1..N")
+
+    // Reorder papers above squares
+    expect(CoordinatorMenuLogic.moveMenubarModule(id: "papers", direction: -1, in: &settings, eligibleIds: eligibleIds), "move up should succeed")
+    let seqAfterMove = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: settings, eligibleIds: eligibleIds, enabledModuleIds: enabledMods)
+    expect(seqAfterMove == [
+        MenubarIconBadge(moduleId: "dnsgate", number: 1),
+        MenubarIconBadge(moduleId: "papers", number: 2),
+        MenubarIconBadge(moduleId: "squares", number: 3)
+    ], "sequential badges should renumber after moving papers up")
+
+    // Disabled module should drop out and sequential slots should compact
+    let withoutDnsGate = enabledMods.subtracting(["dnsgate"])
+    let compacted = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: settings, eligibleIds: eligibleIds, enabledModuleIds: withoutDnsGate)
+    expect(compacted == [
+        MenubarIconBadge(moduleId: "papers", number: 1),
+        MenubarIconBadge(moduleId: "squares", number: 2)
+    ], "disabling dnsgate should compact sequential #N badges")
+
+    // Custom numbering mode preserves user-assigned numbers and list order
+    settings.numberingMode = .custom
+    CoordinatorMenuLogic.setCustomNumber(7, for: "papers", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.setCustomNumber(3, for: "squares", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.setCustomNumber(9, for: "dnsgate", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.saveMenubarIconSettings(settings, eligibleIds: eligibleIds, defaults: ud)
+
+    let reloaded = CoordinatorMenuLogic.loadMenubarIconSettings(eligibleIds: eligibleIds, defaults: ud)
+    let customBadges = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: reloaded, eligibleIds: eligibleIds, enabledModuleIds: enabledMods)
+    expect(customBadges == [
+        MenubarIconBadge(moduleId: "dnsgate", number: 9),
+        MenubarIconBadge(moduleId: "papers", number: 7),
+        MenubarIconBadge(moduleId: "squares", number: 3)
+    ], "custom badges should persist order and custom #N numbers")
+    _ = visibleSubset
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -999,6 +1073,7 @@ enum TestRunner {
         testTextExtLogicAndOCR()
 
         testPathcopPrefsDefaults()
+        testCoordinatorMenuLogic()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)

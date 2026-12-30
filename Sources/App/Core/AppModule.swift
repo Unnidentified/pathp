@@ -22,6 +22,7 @@ protocol AppModule: AnyObject {
     func disableModule()
     func cancelActiveWork()
     func stopForAppTermination(isSystemShutdown: Bool)
+    func closeWindow()
     func dismissOwnPopoverImmediately()
 }
 
@@ -40,6 +41,7 @@ extension AppModule {
     func disableModule() {}
     func cancelActiveWork() {}
     func stopForAppTermination(isSystemShutdown: Bool) {}
+    func closeWindow() {}
     func dismissOwnPopoverImmediately() {}
 }
 
@@ -50,14 +52,30 @@ struct ModuleDescriptor {
     let isSupported: Bool
     let statusNote: String?
     let canOpen: Bool
+    let isWindowOpen: Bool
+    let isHiddenInMenu: Bool
+    let canHideInMenu: Bool
 
-    init(id: String, title: String, isEnabled: Bool, isSupported: Bool = true, statusNote: String? = nil, canOpen: Bool? = nil) {
+    init(
+        id: String,
+        title: String,
+        isEnabled: Bool,
+        isSupported: Bool = true,
+        statusNote: String? = nil,
+        canOpen: Bool? = nil,
+        isWindowOpen: Bool = false,
+        isHiddenInMenu: Bool = false,
+        canHideInMenu: Bool = true
+    ) {
         self.id = id
         self.title = title
         self.isEnabled = isEnabled
         self.isSupported = isSupported
         self.statusNote = statusNote
         self.canOpen = canOpen ?? (isEnabled && isSupported)
+        self.isWindowOpen = isWindowOpen
+        self.isHiddenInMenu = isHiddenInMenu
+        self.canHideInMenu = canHideInMenu
     }
 }
 
@@ -65,6 +83,10 @@ protocol ModuleToggleHost: AnyObject {
     func primaryModuleDescriptors() -> [ModuleDescriptor]
     func setPrimaryModule(_ id: String, enabled: Bool) -> Bool
     func openPrimaryModule(_ id: String)
+    func closePrimaryModule(_ id: String)
+    func setPrimaryModule(_ id: String, hiddenInMenu: Bool)
+    func menubarIconSettings() -> MenubarIconSettings
+    func updateMenubarIconSettings(_ settings: MenubarIconSettings)
     func isCoordinatorStatusItemHit(at screenPoint: NSPoint) -> Bool
     func dismissCoordinatorPopoverImmediately()
 }

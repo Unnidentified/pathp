@@ -340,6 +340,11 @@ final class SquaresModule: NSObject, NSWindowDelegate, AppModule {
         onWindowStateChanged?()
     }
 
+    func closeWindow() {
+        unzoom(animated: false)
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
     func disableModule() {
         stopPolling()
         unzoom(animated: false)

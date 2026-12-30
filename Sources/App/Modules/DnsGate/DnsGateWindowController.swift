@@ -520,6 +520,11 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         }
     }
 
+    func closeWindow() {
+        stopPollingAndCancel()
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
     func windowWillClose(_ notification: Notification) {
         stopPollingAndCancel()
         window?.orderOut(nil)
