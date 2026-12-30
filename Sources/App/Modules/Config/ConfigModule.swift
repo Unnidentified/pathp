@@ -5,6 +5,77 @@ private final class ConfigFlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+private final class ConfigOpenButton: NSButton {
+    private var isHovered = false {
+        didSet { updateTitleAppearance() }
+    }
+    private var tracking: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        commonInit()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        commonInit()
+    }
+
+    private func commonInit() {
+        isBordered = false
+        setButtonType(.momentaryChange)
+        focusRingType = .none
+        alignment = .left
+        updateTitleAppearance()
+    }
+
+    override var title: String {
+        didSet { updateTitleAppearance() }
+    }
+
+    override var isEnabled: Bool {
+        didSet { updateTitleAppearance() }
+    }
+
+    private func updateTitleAppearance() {
+        let color: NSColor = (isHovered && isEnabled) ? .secondaryLabelColor : .tertiaryLabelColor
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: color
+        ]
+        attributedTitle = NSAttributedString(string: title, attributes: attrs)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = tracking {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func resetCursorRects() {
+        if isEnabled && !isHidden {
+            addCursorRect(bounds, cursor: .pointingHand)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+    }
+}
+
 enum AppIconMode: String, CaseIterable {
     case auto
     case dark
@@ -34,6 +105,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
     private var loginCheckbox: NSButton?
     private var moduleOrder: [String] = []
     private var moduleCheckboxes: [String: NSButton] = [:]
+    private var moduleOpenButtons: [String: ConfigOpenButton] = [:]
     private var moduleNoteLabels: [String: NSTextField] = [:]
     private var modulesHeaderLabel: NSTextField?
     private var separatorBox: NSBox?
@@ -82,6 +154,10 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
                 cb.isEnabled = desc.isSupported
                 cb.state = (desc.isSupported && desc.isEnabled) ? .on : .off
             }
+            if let openBtn = moduleOpenButtons[desc.id] {
+                openBtn.isHidden = !desc.canOpen
+                openBtn.isEnabled = desc.canOpen
+            }
             if let noteLabel = moduleNoteLabels[desc.id] {
                 let note = desc.statusNote ?? ""
                 noteLabel.stringValue = note
@@ -99,7 +175,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
     private func buildWindow() {
         let descriptors = toggleHost?.primaryModuleDescriptors() ?? []
-        let initialWidth: CGFloat = 216
+        let initialWidth: CGFloat = 232
         let w = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: initialWidth, height: 180),
             styleMask: [.titled, .closable],
@@ -116,6 +192,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
         moduleOrder.removeAll()
         moduleCheckboxes.removeAll()
+        moduleOpenButtons.removeAll()
         moduleNoteLabels.removeAll()
 
         if !descriptors.isEmpty {
@@ -133,6 +210,18 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
                 cb.identifier = NSUserInterfaceItemIdentifier(desc.id)
                 cv.addSubview(cb)
                 moduleCheckboxes[desc.id] = cb
+
+                let openBtn = ConfigOpenButton(frame: .zero)
+                openBtn.title = "open"
+                openBtn.target = self
+                openBtn.action = #selector(openedModule(_:))
+                openBtn.identifier = NSUserInterfaceItemIdentifier(desc.id)
+                openBtn.isHidden = !desc.canOpen
+                openBtn.isEnabled = desc.canOpen
+                openBtn.toolTip = "Open \(desc.title)"
+                openBtn.setAccessibilityLabel("Open \(desc.title)")
+                cv.addSubview(openBtn)
+                moduleOpenButtons[desc.id] = openBtn
 
                 let noteLabel = NSTextField(labelWithString: note)
                 noteLabel.font = .systemFont(ofSize: 10.5)
@@ -182,7 +271,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
     private func relayout(descriptors: [ModuleDescriptor], recenter: Bool) {
         guard let w = window else { return }
-        let width: CGFloat = 216
+        let width: CGFloat = 232
         let leftMargin: CGFloat = 18
         let usableWidth = width - leftMargin * 2
 
@@ -191,15 +280,31 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
             modulesHeaderLabel?.frame = NSRect(x: leftMargin, y: y, width: usableWidth, height: 18)
             y += 24
 
-            let notesById = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0.statusNote ?? "") })
+            let descById = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0) })
             for id in moduleOrder {
-                let note = notesById[id] ?? ""
-                let hasNote = !note.isEmpty
+                let desc = descById[id]
+                let note = desc?.statusNote ?? ""
+                let canOpen = desc?.canOpen ?? false
+                var cbWidth: CGFloat = 70
                 if let cb = moduleCheckboxes[id] {
-                    cb.frame = NSRect(x: leftMargin, y: y, width: hasNote ? 70 : usableWidth, height: 20)
+                    cbWidth = min(ceil(cb.fittingSize.width), usableWidth)
+                    cb.frame = NSRect(x: leftMargin, y: y, width: cbWidth, height: 20)
+                }
+                var noteStartX = leftMargin + cbWidth + 6
+                if let openBtn = moduleOpenButtons[id] {
+                    let openX = leftMargin + cbWidth + 4
+                    let openWidth = ceil(openBtn.fittingSize.width)
+                    openBtn.frame = NSRect(x: openX, y: y + 2, width: openWidth, height: 16)
+                    if canOpen {
+                        noteStartX = openX + openWidth + 4
+                    }
                 }
                 if let nl = moduleNoteLabels[id] {
-                    nl.frame = NSRect(x: leftMargin + 72, y: y + 3, width: usableWidth - 72, height: 14)
+                    let noteWidth = max(0, (leftMargin + usableWidth) - noteStartX)
+                    nl.frame = NSRect(x: noteStartX, y: y + 3, width: noteWidth, height: 14)
+                    if !note.isEmpty && noteWidth == 0 {
+                        nl.isHidden = true
+                    }
                 }
                 y += 23
             }
@@ -236,6 +341,11 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
             sender.state = wantEnabled ? .off : .on
         }
         syncModuleCheckboxes()
+    }
+
+    @objc private func openedModule(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        toggleHost?.openPrimaryModule(id)
     }
 
     private func isLoginItem() -> Bool {
