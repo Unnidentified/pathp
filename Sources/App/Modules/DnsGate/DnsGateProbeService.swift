@@ -361,11 +361,23 @@ final class DnsGateProbeService {
         reloadIfActive: Bool,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        let cleanId = DnsGateLogic.normalizeProfileId(profileId) ?? "725ffc"
+        let trimmedId = profileId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanId: String
+        if trimmedId.isEmpty {
+            cleanId = ""
+        } else if let valid = DnsGateLogic.normalizeProfileId(trimmedId) {
+            cleanId = valid
+        } else {
+            DispatchQueue.main.async {
+                completion(.failure(Self.makeError("Invalid NextDNS profile ID.")))
+            }
+            return
+        }
         let cleanDev = DnsGateLogic.normalizeDeviceName(deviceName) ?? ""
         controlQueue.async {
             do {
-                try Self.ensureUserConfigExists(profileId: cleanId, deviceName: cleanDev, dnsMode: .nextdns)
+                let initialMode: NextDnsProbeMode = cleanId.isEmpty ? .systemDefault : .nextdns
+                try Self.ensureUserConfigExists(profileId: cleanId, deviceName: cleanDev, dnsMode: initialMode)
                 guard let helper = Self.findBundledDaemonPath() else {
                     throw Self.makeError("Bundled cfwarpd binary missing.")
                 }
@@ -392,7 +404,8 @@ final class DnsGateProbeService {
                 if reloadIfActive,
                    case .success(let statusRep) = Self.sendSocketCommandSync(cmd: "status", timeoutSec: 2),
                    statusRep.status?.dnsMode == NextDnsProbeMode.nextdns.rawValue {
-                    if case .failure(let reloadErr) = Self.sendSocketCommandSync(cmd: "dns", args: ["nextdns"], timeoutSec: 10) {
+                    let targetMode = cleanId.isEmpty ? NextDnsProbeMode.systemDefault.rawValue : NextDnsProbeMode.nextdns.rawValue
+                    if case .failure(let reloadErr) = Self.sendSocketCommandSync(cmd: "dns", args: [targetMode], timeoutSec: 10) {
                         throw reloadErr
                     }
                 }
@@ -439,8 +452,9 @@ final class DnsGateProbeService {
         stopOfficialWarp: Bool,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        let cleanId = DnsGateLogic.normalizeProfileId(profileId) ?? "725ffc"
+        let cleanId = DnsGateLogic.normalizeProfileId(profileId) ?? ""
         let cleanDev = DnsGateLogic.normalizeDeviceName(deviceName) ?? ""
+        let effectiveDnsMode = DnsGateLogic.effectiveDnsMode(requested: dnsMode, profileId: cleanId)
         controlQueue.async {
             do {
                 guard let bundled = Self.findBundledDaemonPath(),
@@ -448,12 +462,14 @@ final class DnsGateProbeService {
                     throw Self.makeError("Bundled cfwarpd binary not found inside app bundle.")
                 }
 
-                try Self.ensureUserConfigExists(profileId: cleanId, deviceName: cleanDev, dnsMode: dnsMode)
+                try Self.ensureUserConfigExists(profileId: cleanId, deviceName: cleanDev, dnsMode: effectiveDnsMode)
                 let cfgPath = Self.configFileURL().path
-                _ = try? AdbClient.runProcess(
-                    executable: "/usr/bin/env",
-                    arguments: ["CFWARP_CONFIG=\(cfgPath)", bundled, "config", "set", "nextdns.profile", cleanId]
-                )
+                if !cleanId.isEmpty {
+                    _ = try? AdbClient.runProcess(
+                        executable: "/usr/bin/env",
+                        arguments: ["CFWARP_CONFIG=\(cfgPath)", bundled, "config", "set", "nextdns.profile", cleanId]
+                    )
+                }
                 _ = try? AdbClient.runProcess(
                     executable: "/usr/bin/env",
                     arguments: ["CFWARP_CONFIG=\(cfgPath)", bundled, "config", "set", "nextdns.device", cleanDev]
@@ -564,7 +580,7 @@ final class DnsGateProbeService {
         tracker: ProcessTracker,
         completion: @escaping (DnsGateSample) -> Void
     ) {
-        let cleanId = DnsGateLogic.normalizeProfileId(profileId) ?? "725ffc"
+        let cleanId = DnsGateLogic.normalizeProfileId(profileId) ?? ""
         let effectiveDevice = DnsGateLogic.effectiveDeviceName(custom: deviceName, computerName: Self.localComputerName())
         let curlPath = Self.findCurlPath()
 
@@ -630,7 +646,9 @@ final class DnsGateProbeService {
                 if daemonStatus == nil {
                     switch probeMode {
                     case .nextdns:
-                        args.append(contentsOf: ["--doh-url", DnsGateLogic.nextDnsUpstreamURL(profileId: cleanId, deviceName: effectiveDevice)])
+                        if let upstream = DnsGateLogic.nextDnsUpstreamURL(profileId: cleanId, deviceName: effectiveDevice) {
+                            args.append(contentsOf: ["--doh-url", upstream])
+                        }
                     case .cloudflare:
                         args.append(contentsOf: ["--doh-url", "https://1.1.1.1/dns-query"])
                     case .systemDefault:
@@ -665,13 +683,14 @@ final class DnsGateProbeService {
             self.probeQueue.async {
                 defer { group.leave() }
                 let fmt = "\n\(DnsGateLogic.timingMarker) total=%{time_total} code=%{http_code}\n"
-                let urlString: String
+                let maybeUrlString: String?
                 switch probeMode {
                 case .nextdns, .systemDefault:
-                    urlString = DnsGateLogic.nextDnsDoHJsonURL(profileId: cleanId, deviceName: effectiveDevice)
+                    maybeUrlString = DnsGateLogic.nextDnsDoHJsonURL(profileId: cleanId, deviceName: effectiveDevice)
                 case .cloudflare:
-                    urlString = "https://1.1.1.1/dns-query?name=doubleclick.net&type=A"
+                    maybeUrlString = "https://1.1.1.1/dns-query?name=doubleclick.net&type=A"
                 }
+                guard let urlString = maybeUrlString else { return }
                 let args = [
                     "-sS",
                     "--max-time", "4",

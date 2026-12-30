@@ -79,9 +79,9 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
 
     func start() {
         UserDefaults.standard.register(defaults: [
-            DnsGatePrefKey.profileId: "725ffc",
+            DnsGatePrefKey.profileId: "",
             DnsGatePrefKey.deviceName: "",
-            DnsGatePrefKey.probeMode: NextDnsProbeMode.nextdns.rawValue,
+            DnsGatePrefKey.probeMode: NextDnsProbeMode.systemDefault.rawValue,
             DnsGatePrefKey.selectedUpstream: NextDnsProbeMode.nextdns.rawValue,
             DnsGatePrefKey.autoPoll: true,
             DnsGatePrefKey.pollIntervalSec: 2
@@ -222,8 +222,8 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     }
 
     private var currentProfileId: String {
-        let saved = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId) ?? "725ffc"
-        return DnsGateLogic.normalizeProfileId(saved) ?? "725ffc"
+        let saved = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId) ?? ""
+        return DnsGateLogic.normalizeProfileId(saved) ?? ""
     }
 
     private var currentDeviceName: String {
@@ -324,7 +324,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         idField.translatesAutoresizingMaskIntoConstraints = false
         idField.controlSize = .small
         idField.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
-        idField.placeholderString = "725ffc"
+        idField.placeholderString = "abc123"
         idField.delegate = self
         idField.target = self
         idField.action = #selector(profileIdSubmitted)
@@ -513,9 +513,11 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             guard let self = self else { return }
             self.installedProfile = profile
             if let pid = profile?.profileId,
+               self.profileIdField?.currentEditor() == nil,
                self.profileIdField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 self.profileIdField.stringValue = pid
                 UserDefaults.standard.set(pid, forKey: DnsGatePrefKey.profileId)
+                self.triggerProbe()
             }
         }
     }
@@ -523,10 +525,15 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     private func syncConfiguredNextDnsFromDisk() {
         service.readConfiguredNextDnsSettings { [weak self] configExists, cfgProfileId, cfgDeviceName in
             guard let self = self, configExists else { return }
+            var changed = false
             if let pid = cfgProfileId {
+                let prev = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId) ?? ""
                 UserDefaults.standard.set(pid, forKey: DnsGatePrefKey.profileId)
                 if self.profileIdField?.currentEditor() == nil {
                     self.profileIdField?.stringValue = pid
+                }
+                if prev != pid {
+                    changed = true
                 }
             }
             if let dev = cfgDeviceName {
@@ -534,6 +541,9 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
                 if self.deviceNameField?.currentEditor() == nil {
                     self.deviceNameField?.stringValue = dev
                 }
+            }
+            if changed {
+                self.triggerProbe()
             }
         }
     }
@@ -590,13 +600,16 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
 
     private func runDaemonInstallFlow(stopOfficialWarp: Bool) {
         guard !isRunningAction else { return }
+        _ = commitProfileId(triggerNewProbe: false)
+        _ = commitDeviceName(triggerNewProbe: false)
         isRunningAction = true
         setControlsEnabled(false)
 
+        let initialMode = DnsGateLogic.effectiveDnsMode(requested: currentProbeMode, profileId: currentProfileId)
         service.installOrRepairDaemon(
             profileId: currentProfileId,
             deviceName: currentDeviceName,
-            dnsMode: currentProbeMode,
+            dnsMode: initialMode,
             stopOfficialWarp: stopOfficialWarp
         ) { [weak self] result in
             guard let self = self else { return }
@@ -844,26 +857,44 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     @discardableResult
     private func commitProfileId(triggerNewProbe: Bool) -> Bool {
         let raw = profileIdField?.stringValue ?? ""
-        guard let clean = DnsGateLogic.normalizeProfileId(raw) else {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean: String
+        if trimmed.isEmpty {
+            clean = ""
+        } else if let valid = DnsGateLogic.normalizeProfileId(trimmed) {
+            clean = valid
+        } else {
             profileIdField?.stringValue = currentProfileId
             NSSound.beep()
             return false
         }
         profileIdField?.stringValue = clean
-        let previous = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId)
+        let previous = UserDefaults.standard.string(forKey: DnsGatePrefKey.profileId) ?? ""
         UserDefaults.standard.set(clean, forKey: DnsGatePrefKey.profileId)
 
+        if clean.isEmpty && currentProbeMode == .nextdns {
+            UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
+            nextDnsToggle?.state = .off
+            dnsUpstreamPopup?.isEnabled = false
+        }
+
         if previous != clean || triggerNewProbe {
-            let reload = (currentProbeMode == .nextdns)
-            service.updateNextDnsConfig(
-                profileId: clean,
-                deviceName: currentDeviceName,
-                reloadIfActive: reload
-            ) { [weak self] result in
-                if case .failure(let err) = result {
-                    self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
+            let daemonActive = (latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate)
+            let configExists = FileManager.default.fileExists(atPath: DnsGateProbeService.configFileURL().path)
+            if daemonActive || configExists {
+                let reload = (latestSample?.daemonStatus?.dnsMode == NextDnsProbeMode.nextdns.rawValue)
+                service.updateNextDnsConfig(
+                    profileId: clean,
+                    deviceName: currentDeviceName,
+                    reloadIfActive: reload
+                ) { [weak self] result in
+                    if case .failure(let err) = result {
+                        self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
+                    }
+                    self?.triggerProbe()
                 }
-                self?.triggerProbe()
+            } else if triggerNewProbe {
+                triggerProbe()
             }
         }
         return true
@@ -882,16 +913,22 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         UserDefaults.standard.set(clean, forKey: DnsGatePrefKey.deviceName)
 
         if previous != clean || triggerNewProbe {
-            let reload = (currentProbeMode == .nextdns)
-            service.updateNextDnsConfig(
-                profileId: currentProfileId,
-                deviceName: clean,
-                reloadIfActive: reload
-            ) { [weak self] result in
-                if case .failure(let err) = result {
-                    self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
+            let daemonActive = (latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate)
+            let configExists = FileManager.default.fileExists(atPath: DnsGateProbeService.configFileURL().path)
+            if daemonActive || configExists {
+                let reload = (latestSample?.daemonStatus?.dnsMode == NextDnsProbeMode.nextdns.rawValue)
+                service.updateNextDnsConfig(
+                    profileId: currentProfileId,
+                    deviceName: clean,
+                    reloadIfActive: reload
+                ) { [weak self] result in
+                    if case .failure(let err) = result {
+                        self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
+                    }
+                    self?.triggerProbe()
                 }
-                self?.triggerProbe()
+            } else if triggerNewProbe {
+                triggerProbe()
             }
         }
         return true
@@ -1119,6 +1156,20 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     private func applyProbeMode(_ mode: NextDnsProbeMode) {
         _ = commitProfileId(triggerNewProbe: false)
         _ = commitDeviceName(triggerNewProbe: false)
+        if mode == .nextdns && currentProfileId.isEmpty {
+            let prevProbe = currentProbeMode
+            let prevUpstream = currentSelectedUpstream
+            nextDnsToggle?.state = (prevProbe != .systemDefault) ? .on : .off
+            dnsUpstreamPopup?.selectItem(at: prevUpstream == .cloudflare ? 1 : 0)
+            dnsUpstreamPopup?.isEnabled = (prevProbe != .systemDefault)
+            window?.makeFirstResponder(profileIdField)
+            presentActionError(
+                title: "NextDNS Profile ID Required",
+                message: "Enter your NextDNS profile ID (for example abc123) or switch DNS to 1.1.1.1."
+            )
+            return
+        }
+
         if mode != .systemDefault {
             UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
             dnsUpstreamPopup?.selectItem(at: mode == .cloudflare ? 1 : 0)

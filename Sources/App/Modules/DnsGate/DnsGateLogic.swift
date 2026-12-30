@@ -230,8 +230,8 @@ enum DnsGateLogic {
         return clean.addingPercentEncoding(withAllowedCharacters: unreserved) ?? "Mac"
     }
 
-    static func nextDnsUpstreamURL(profileId: String, deviceName: String) -> String {
-        let cleanId = normalizeProfileId(profileId) ?? "725ffc"
+    static func nextDnsUpstreamURL(profileId: String, deviceName: String) -> String? {
+        guard let cleanId = normalizeProfileId(profileId) else { return nil }
         let encodedDev = pathEscapedDeviceName(deviceName)
         return "https://dns.nextdns.io/\(cleanId)/\(encodedDev)"
     }
@@ -241,8 +241,11 @@ enum DnsGateLogic {
         deviceName: String,
         queryName: String = "doubleclick.net",
         recordType: String = "A"
-    ) -> String {
-        "\(nextDnsUpstreamURL(profileId: profileId, deviceName: deviceName))?name=\(queryName)&type=\(recordType)"
+    ) -> String? {
+        guard let upstream = nextDnsUpstreamURL(profileId: profileId, deviceName: deviceName) else {
+            return nil
+        }
+        return "\(upstream)?name=\(queryName)&type=\(recordType)"
     }
 
     static func yamlScalar(_ value: String) -> String {
@@ -262,7 +265,7 @@ enum DnsGateLogic {
         guard !trimmed.isEmpty else { return nil }
 
         // Allow pasting full DoH / Apple profile URLs like
-        // https://dns.nextdns.io/725ffc or https://apple.dns.nextdns.io/725ffc/MacBook
+        // https://dns.nextdns.io/abc123 or https://apple.dns.nextdns.io/abc123/MacBook
         if let url = URL(string: trimmed),
            let host = url.host?.lowercased(),
            host.contains("nextdns.io") {
@@ -310,18 +313,36 @@ enum DnsGateLogic {
         return .connecting
     }
 
+    static func effectiveDnsMode(requested: NextDnsProbeMode, profileId: String) -> NextDnsProbeMode {
+        if requested == .nextdns && normalizeProfileId(profileId) == nil {
+            return .systemDefault
+        }
+        return requested
+    }
+
     static func buildInitialConfigYml(profileId: String, deviceName: String? = nil, dnsMode: NextDnsProbeMode) -> String {
-        let cleanId = normalizeProfileId(profileId) ?? "725ffc"
+        let cleanId = normalizeProfileId(profileId)
         let cleanDev = normalizeDeviceName(deviceName ?? "") ?? ""
-        let deviceLine = cleanDev.isEmpty ? "" : "\n          device: \(yamlScalar(cleanDev))"
+        let effectiveMode = effectiveDnsMode(requested: dnsMode, profileId: cleanId ?? "")
+
+        var nextdnsLines: [String] = []
+        if let cleanId = cleanId {
+            nextdnsLines.append("  profile: \(cleanId)")
+        }
+        if !cleanDev.isEmpty {
+            nextdnsLines.append("  device: \(yamlScalar(cleanDev))")
+        }
+        let nextdnsBlock = nextdnsLines.isEmpty
+            ? "nextdns: {}"
+            : "nextdns:\n" + nextdnsLines.joined(separator: "\n")
+
         return """
         # pathp dnsgate config
 
-        nextdns:
-          profile: \(cleanId)\(deviceLine)
+        \(nextdnsBlock)
 
         dns:
-          mode: \(dnsMode.rawValue)
+          mode: \(effectiveMode.rawValue)
 
         excludes: []
         """
@@ -597,8 +618,8 @@ enum DnsGateLogic {
         profileId: String,
         deviceName: String,
         prohibitDisablement: Bool
-    ) -> String {
-        let cleanId = normalizeProfileId(profileId) ?? "725ffc"
+    ) -> String? {
+        guard let cleanId = normalizeProfileId(profileId) else { return nil }
         let cleanDevice = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         let serverURL = cleanDevice.isEmpty
             ? "https://apple.dns.nextdns.io/\(cleanId)"
