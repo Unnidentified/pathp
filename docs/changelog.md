@@ -7,6 +7,7 @@ From 2.2 onwards, each entry is written in the release description template from
 ## 2.5
 
 #### app:
+- Removed the hardcoded NextDNS profile ID default in `dnsgate`, leaving the field empty with an `abc123` placeholder unless an existing `cfwarp` config or installed NextDNS profile is detected ([#187](https://github.com/Unnidentified/pathp/pull/187))
 - Added the isolated `paper` minimal clipboard history module (`5`-column sunk square grid, zoom-to-fill card expansion, configurable `Keep` retention and `Click` copy behavior, `Pause`/`Resume`, and `0600` `paper.json` persistence skipping concealed/file pasteboard items) ([#154](https://github.com/Unnidentified/pathp/pull/154), [#164](https://github.com/Unnidentified/pathp/pull/164))
 - Added a stay-on-top titlebar pushpin icon across all module windows (`Config`, `pathcop`, `adbpull`, `adbpush`, `dnsgate`, `paper`), persisted per module ([#155](https://github.com/Unnidentified/pathp/pull/155), [#162](https://github.com/Unnidentified/pathp/pull/162))
 - Added collapsible per-action behavior submenus in a slimmer `pathcop` window (`pathQuoteSpaces`, `pathMultiline`, `treeIncludeDates`, `treeIncludeHidden`, `contentsMarkdownFences`, `contentsIncludeHidden`, `filenameKeepExtension`, `filenameMultiline`) with smooth chevron animation and fixed sandboxed `FinderSync` resolution of the host `prefs.json` ([#151](https://github.com/Unnidentified/pathp/pull/151), [#152](https://github.com/Unnidentified/pathp/pull/152), [#170](https://github.com/Unnidentified/pathp/pull/170), [#171](https://github.com/Unnidentified/pathp/pull/171))
@@ -40,6 +41,7 @@ From 2.2 onwards, each entry is written in the release description template from
 | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/adbpull.png" width="370" alt="Simplified adbpull window with titlebar pin icon" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/adbpush.png" width="410" alt="Simplified adbpush window with titlebar pin icon" /> |
 
 #### repo:
+* fix: remove hardcoded nextdns profile id default by @Unnidentified in [#187](https://github.com/Unnidentified/pathp/pull/187)
 * fix: prevent menu overlap on sibling switch by @Unnidentified in [#183](https://github.com/Unnidentified/pathp/pull/183)
 * chore: prepare 2.5 release and notes by @Unnidentified in [#181](https://github.com/Unnidentified/pathp/pull/181)
 * docs: audit and update documentation for 2.5 by @Unnidentified in [#179](https://github.com/Unnidentified/pathp/pull/179)
