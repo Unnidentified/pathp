@@ -11,7 +11,8 @@ let coordinator = AppCoordinator(
         ByperModule(),
         DnsGateModule(),
         SquaresModule(),
-        PapersModule()
+        PapersModule(),
+        TextExtModule()
     ],
     utilityModules: [
         ConfigModule()

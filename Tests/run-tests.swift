@@ -1,4 +1,6 @@
 import Darwin
+import CoreGraphics
+import CoreText
 import Foundation
 
 var failures = 0
@@ -852,6 +854,83 @@ func testPapersStoreAndMarkdown() {
     expect(!protectedTokens.contains { $0.kind == .bold || $0.kind == .italic }, "code spans/blocks should protect inner emphasis")
 }
 
+func testTextExtLogicAndOCR() {
+    // 1. Default shortcut formatting & validation
+    let def = TextExtShortcut.defaultShortcut
+    expect(def.keyCode == 19, "default keyCode should be kVK_ANSI_2 (19)")
+    expect(def.displayString == "\u{21E7}\u{2318}2", "default shortcut display mismatch: \(def.displayString)")
+    expect(TextExtLogic.validationError(for: def) == nil, "default shortcut should be valid")
+
+    // Bare key or Shift+key must be rejected, while F-keys or Cmd/Opt/Ctrl combos succeed.
+    let bareA = TextExtShortcut(keyCode: 0, carbonModifiers: 0)
+    expect(TextExtLogic.validationError(for: bareA) != nil, "bare A should be rejected")
+    let shiftA = TextExtShortcut(keyCode: 0, carbonModifiers: TextExtShortcut.shiftMask)
+    expect(TextExtLogic.validationError(for: shiftA) != nil, "Shift+A should be rejected")
+    let f6 = TextExtShortcut(keyCode: 97, carbonModifiers: 0)
+    expect(TextExtLogic.validationError(for: f6) == nil, "F6 should be valid")
+    let cmdQ = TextExtShortcut(keyCode: 12, carbonModifiers: TextExtShortcut.cmdMask)
+    expect(TextExtLogic.validationError(for: cmdQ) != nil, "Cmd+Q should be rejected as reserved")
+    let optCmdX = TextExtShortcut(keyCode: 7, carbonModifiers: TextExtShortcut.cmdMask | TextExtShortcut.optionMask)
+    expect(optCmdX.displayString == "\u{2325}\u{2318}X", "Opt+Cmd+X display mismatch: \(optCmdX.displayString)")
+    expect(TextExtLogic.validationError(for: optCmdX) == nil, "Opt+Cmd+X should be valid")
+
+    // 2. Symbolic hotkey conflict detection
+    let fakeHotkeys: [String: Any] = [
+        "30": ["enabled": true, "value": ["parameters": [52, 21, 1179648]]], // Shift+Cmd+4
+        "64": ["enabled": false, "value": ["parameters": [32, 49, 1048576]]] // disabled Spotlight
+    ]
+    let shiftCmd4 = TextExtShortcut(keyCode: 21, carbonModifiers: TextExtShortcut.cmdMask | TextExtShortcut.shiftMask)
+    let cmdSpace = TextExtShortcut(keyCode: 49, carbonModifiers: TextExtShortcut.cmdMask)
+    expect(TextExtLogic.checkSymbolicHotKeys(fakeHotkeys, matches: shiftCmd4), "enabled Shift+Cmd+4 should conflict")
+    expect(!TextExtLogic.checkSymbolicHotKeys(fakeHotkeys, matches: cmdSpace), "disabled Cmd+Space should not conflict")
+    expect(!TextExtLogic.checkSymbolicHotKeys(fakeHotkeys, matches: def), "default Shift+Cmd+2 should not conflict")
+
+    // 3. UserDefaults persistence round-trip
+    let suiteName = "com.gefaass.pathp.textext.test.\(UUID().uuidString)"
+    if let ud = UserDefaults(suiteName: suiteName) {
+        expect(TextExtLogic.loadShortcut(defaults: ud) == def, "fresh defaults should load Shift+Cmd+2")
+        TextExtLogic.saveShortcut(optCmdX, defaults: ud)
+        expect(TextExtLogic.loadShortcut(defaults: ud) == optCmdX, "saved shortcut round-trip failed")
+        TextExtLogic.clearShortcut(defaults: ud)
+        expect(TextExtLogic.loadShortcut(defaults: ud) == def, "cleared defaults should return Shift+Cmd+2")
+        ud.removePersistentDomain(forName: suiteName)
+    }
+
+    // 4. Vision OCR on a synthetic high-contrast bitmap
+    let width = 640
+    let height = 140
+    let cs = CGColorSpaceCreateDeviceRGB()
+    if let ctx = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: width * 4,
+        space: cs,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) {
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 48, nil)
+        let attr = NSAttributedString(
+            string: "PATHP OCR 2026",
+            attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1)
+            ]
+        )
+        let line = CTLineCreateWithAttributedString(attr)
+        ctx.textPosition = CGPoint(x: 32, y: 50)
+        CTLineDraw(line, ctx)
+        if let cgImage = ctx.makeImage() {
+            let recognized = (try? TextExtOCR.recognizeText(in: cgImage)) ?? ""
+            expect(recognized.contains("PATHP") && recognized.contains("2026"), "Vision OCR failed on synthetic image: '\(recognized)'")
+        } else {
+            expect(false, "failed to create synthetic CGImage")
+        }
+    }
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -871,6 +950,7 @@ enum TestRunner {
         testDnsGateLogic()
         testSquaresStore()
         testPapersStoreAndMarkdown()
+        testTextExtLogicAndOCR()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)
