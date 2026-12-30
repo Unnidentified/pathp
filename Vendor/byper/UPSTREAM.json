@@ -1,7 +1,7 @@
 {
   "repo": "Unnidentified/byper",
-  "tag": "3.3.2-rc.3",
-  "commit": "b50dabce595764f262ed186ec292ac6189f42022",
+  "tag": "3.3.2",
+  "commit": "a4a00005e4621b67c871bfdb86e0fa8b174c5fed",
   "files": {
     "LICENSE": "e4b77d958c219f36b7454c91b22ca705c7fe52d6b79d57807d5b26470d214db7",
     "THIRD_PARTY.md": "12ea9005ac7ba67225a42f559cbdd03d0375af1c14aad0f02e664d4351a7f9cb",
