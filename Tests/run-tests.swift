@@ -795,6 +795,63 @@ func testSquaresStore() {
     }
 }
 
+func testPapersStoreAndMarkdown() {
+    let fm = FileManager.default
+    let tmpDir = NSTemporaryDirectory() + "pathp-papers-\(UUID().uuidString)"
+    try? fm.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(atPath: tmpDir) }
+    let fileURL = URL(fileURLWithPath: tmpDir).appendingPathComponent("papers.json")
+
+    let store = PapersStore(fileURL: fileURL)
+    store.load()
+    expect(store.content.isEmpty, "initial papers content should be empty")
+    expect(!store.settings.hideFromScreenCapture, "initial hideFromScreenCapture should be false")
+
+    let mdText = """
+    # Heading 1
+    Some **bold**, *italic*, ***both***, ~~strike~~, and `**code**` text.
+    > quote line
+    - [x] done task
+    1. ordered item
+    [link](https://example.com) and https://example.org/test
+    ```
+    **inside fence**
+    ```
+    ---
+    """
+    store.setContent(mdText, saveImmediately: true)
+    store.setHideFromScreenCapture(true)
+
+    let attrs = try? fm.attributesOfItem(atPath: fileURL.path)
+    let perms = (attrs?[.posixPermissions] as? NSNumber)?.intValue
+    expect(perms == 0o600, "papers.json permissions should be 0600, got \(String(describing: perms))")
+
+    let reloaded = PapersStore(fileURL: fileURL)
+    reloaded.load()
+    expect(reloaded.content == mdText, "reloaded papers content mismatch")
+    expect(reloaded.settings.hideFromScreenCapture, "reloaded hideFromScreenCapture should be true")
+
+    let tokens = PapersMarkdownParser.parse(mdText)
+    expect(tokens.contains { $0.kind == .heading(level: 1) }, "missing heading 1 token")
+    expect(tokens.contains { $0.kind == .bold }, "missing bold token")
+    expect(tokens.contains { $0.kind == .italic }, "missing italic token")
+    expect(tokens.contains { $0.kind == .boldItalic }, "missing boldItalic token")
+    expect(tokens.contains { $0.kind == .strikethrough }, "missing strikethrough token")
+    expect(tokens.contains { $0.kind == .inlineCode }, "missing inlineCode token")
+    expect(tokens.contains { $0.kind == .blockquote }, "missing blockquote token")
+    expect(tokens.contains { $0.kind == .taskList(checked: true) }, "missing taskList token")
+    expect(tokens.contains { $0.kind == .orderedList }, "missing orderedList token")
+    expect(tokens.contains { $0.kind == .horizontalRule }, "missing horizontalRule token")
+    expect(tokens.contains { $0.kind == .link(url: "https://example.com") }, "missing markdown link token")
+    expect(tokens.contains { $0.kind == .link(url: "https://example.org/test") }, "missing bare url token")
+    expect(tokens.contains { $0.kind == .codeBlockLine(isFence: false) }, "missing code block body token")
+
+    // Inline code and fenced code blocks must protect inner ** markers from bold tokens.
+    let protectedText = "`*not italic*` and `**not bold**`\n```\n**also not bold**\n```"
+    let protectedTokens = PapersMarkdownParser.parse(protectedText)
+    expect(!protectedTokens.contains { $0.kind == .bold || $0.kind == .italic }, "code spans/blocks should protect inner emphasis")
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -813,6 +870,7 @@ enum TestRunner {
         testProcessTrackerCancelRace()
         testDnsGateLogic()
         testSquaresStore()
+        testPapersStoreAndMarkdown()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)
