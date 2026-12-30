@@ -15,12 +15,11 @@ private final class PapersTitlebarContainerView: NSView {
 }
 
 // Titlebar accessory placed directly to the left of WindowPinHelper:
-// sharp white-filled "save" button + sharp white-bordered settings rectangle.
+// sharp white-filled "save" button + shared 15x10.5 animated settings rectangle.
 private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewController {
     private weak var targetWindow: NSWindow?
     private let saveButton = NSButton(frame: .zero)
-    private let settingsButton = NSButton(frame: .zero)
-    private let settingsActiveDot = NSView(frame: .zero)
+    private let settingsButton = TitlebarRectToggleButton(frame: .zero)
     private var isSettingsActive = false
     private var saveFlashWorkItem: DispatchWorkItem?
 
@@ -58,28 +57,15 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
         setSaveTitle("save")
         container.addSubview(saveButton)
 
-        settingsButton.isBordered = false
-        settingsButton.bezelStyle = .regularSquare
-        settingsButton.setButtonType(.momentaryChange)
-        settingsButton.title = ""
-        settingsButton.refusesFirstResponder = true
-        settingsButton.wantsLayer = true
-        settingsButton.layer?.cornerRadius = 0
-        settingsButton.layer?.borderWidth = 1.25
-        settingsButton.layer?.borderColor = NSColor.white.withAlphaComponent(0.92).cgColor
-        settingsButton.layer?.backgroundColor = NSColor.clear.cgColor
-        settingsButton.target = self
-        settingsButton.action = #selector(settingsPressed)
-        settingsButton.toolTip = "Toggle papers settings"
         settingsButton.setAccessibilityLabel("papers settings")
-
-        settingsActiveDot.wantsLayer = true
-        settingsActiveDot.layer?.cornerRadius = 0
-        settingsActiveDot.layer?.backgroundColor = NSColor.white.cgColor
-        settingsActiveDot.isHidden = true
-        settingsButton.addSubview(settingsActiveDot)
-
+        settingsButton.toolTip = "Toggle papers settings"
+        settingsButton.activeAccessibilityValue = "Settings open"
+        settingsButton.inactiveAccessibilityValue = "Editor open"
+        settingsButton.onActivated = { [weak self] in
+            self?.onSettingsToggled?()
+        }
         container.addSubview(settingsButton)
+
         self.view = container
         layoutButtons()
     }
@@ -89,13 +75,9 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
         layoutButtons()
     }
 
-    func setSettingsActive(_ active: Bool) {
+    func setSettingsActive(_ active: Bool, animated: Bool = false) {
         isSettingsActive = active
-        settingsActiveDot.isHidden = !active
-        settingsButton.layer?.backgroundColor = active
-            ? NSColor.white.withAlphaComponent(0.16).cgColor
-            : NSColor.clear.cgColor
-        settingsButton.setAccessibilityValue(active ? "Settings open" : "Editor open")
+        settingsButton.setActive(active, animated: animated)
     }
 
     func flashSaved() {
@@ -123,42 +105,22 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
         let bounds = view.bounds
         guard bounds.width > 0, bounds.height > 0 else { return }
 
-        var centerY = bounds.height - 16
-        if let win = targetWindow ?? view.window,
-           let closeBtn = win.standardWindowButton(.closeButton) {
-            let winSize = win.frame.size
-            let closeRect = closeBtn.convert(closeBtn.bounds, to: nil)
-            let containerRect = view.convert(bounds, to: nil)
-            if winSize.width > 0, winSize.height > 0, containerRect.height > 0 {
-                let topCenterOffset = winSize.height - closeRect.midY
-                let topGap = winSize.height - containerRect.maxY
-                centerY = bounds.height - (topCenterOffset - topGap)
-            }
-        }
+        let centerY = TitlebarRectToggleButton.alignedCenterY(in: view, window: targetWindow)
+        let rightPad: CGFloat = 2
+        let rightEdge = bounds.width - rightPad
+        settingsButton.frame = TitlebarRectToggleButton.frame(rightEdgeX: rightEdge, centerY: centerY)
 
-        let settingsW: CGFloat = 15
-        let settingsH: CGFloat = 15
+        let settingsVisualX = round(rightEdge - TitlebarRectToggleButton.rectSize.width)
         let saveW: CGFloat = 38
         let saveH: CGFloat = 15
         let gap: CGFloat = 6
-        let rightPad: CGFloat = 2
-
-        let settingsX = round(bounds.width - rightPad - settingsW)
-        let settingsY = round(centerY - settingsH / 2)
-        settingsButton.frame = NSRect(x: settingsX, y: settingsY, width: settingsW, height: settingsH)
-        settingsActiveDot.frame = NSRect(x: 4, y: 4, width: settingsW - 8, height: settingsH - 8)
-
-        let saveX = round(settingsX - gap - saveW)
+        let saveX = round(settingsVisualX - gap - saveW)
         let saveY = round(centerY - saveH / 2)
         saveButton.frame = NSRect(x: saveX, y: saveY, width: saveW, height: saveH)
     }
 
     @objc private func savePressed() {
         onSaveClicked?()
-    }
-
-    @objc private func settingsPressed() {
-        onSettingsToggled?()
     }
 }
 
@@ -422,7 +384,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
         isShowingSettings.toggle()
         editorContainer?.isHidden = isShowingSettings
         settingsContainer?.isHidden = !isShowingSettings
-        titlebarControls?.setSettingsActive(isShowingSettings)
+        titlebarControls?.setSettingsActive(isShowingSettings, animated: true)
         hideFromCaptureCheckbox?.state = store.settings.hideFromScreenCapture ? .on : .off
         if !isShowingSettings {
             window?.makeFirstResponder(textView)
