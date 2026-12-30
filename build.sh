@@ -45,7 +45,6 @@ if [ "$ARCH" = "arm64" ]; then
   EXTRA_FRAMEWORKS=(
     -framework SwiftUI
     -framework IOKit
-    -framework Carbon
     -Xlinker -weak_framework -Xlinker AppIntents
     -framework Security
     -framework Combine
@@ -82,8 +81,9 @@ swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
   Sources/App/Modules/DnsGate/*.swift \
   Sources/App/Modules/Squares/*.swift \
   Sources/App/Modules/Papers/*.swift \
+  Sources/App/Modules/TextExt/*.swift \
   ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
-  -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security \
+  -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security -framework Carbon -framework Vision \
   ${EXTRA_FRAMEWORKS[@]+"${EXTRA_FRAMEWORKS[@]}"}
 
 echo "==> bundle"
