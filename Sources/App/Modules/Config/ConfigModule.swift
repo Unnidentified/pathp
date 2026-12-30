@@ -12,19 +12,11 @@ enum AppIconMode: String, CaseIterable {
 
     static let defaultsKey = "appIconMode"
 
-    var segmentIndex: Int {
+    var label: String {
         switch self {
-        case .auto: return 0
-        case .dark: return 1
-        case .light: return 2
-        }
-    }
-
-    static func fromSegment(_ index: Int) -> AppIconMode {
-        switch index {
-        case 1: return .dark
-        case 2: return .light
-        default: return .auto
+        case .auto: return "Auto"
+        case .dark: return "Dark"
+        case .light: return "Light"
         }
     }
 }
@@ -38,7 +30,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
     weak var toggleHost: ModuleToggleHost?
 
     private var window: NSWindow?
-    private var iconModeControl: NSSegmentedControl?
+    private var iconModePopup: NSPopUpButton?
     private var loginCheckbox: NSButton?
     private var moduleOrder: [String] = []
     private var moduleCheckboxes: [String: NSButton] = [:]
@@ -69,7 +61,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         NSApp.setActivationPolicy(.regular)
         if let existing = window {
             WindowPinHelper.sync(window: existing, moduleId: moduleId)
-            iconModeControl?.selectedSegment = currentIconMode.segmentIndex
+            selectCurrentIconMode()
             loginCheckbox?.state = isLoginItem() ? .on : .off
             syncModuleCheckboxes()
             existing.makeKeyAndOrderFront(nil)
@@ -107,8 +99,9 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
     private func buildWindow() {
         let descriptors = toggleHost?.primaryModuleDescriptors() ?? []
+        let initialWidth: CGFloat = 216
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 180),
+            contentRect: NSRect(x: 0, y: 0, width: initialWidth, height: 180),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -118,7 +111,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         w.isReleasedWhenClosed = false
         WindowPinHelper.attach(to: w, moduleId: moduleId)
 
-        let cv = ConfigFlippedView(frame: NSRect(x: 0, y: 0, width: 360, height: 180))
+        let cv = ConfigFlippedView(frame: NSRect(x: 0, y: 0, width: initialWidth, height: 180))
         w.contentView = cv
 
         moduleOrder.removeAll()
@@ -144,7 +137,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
                 let noteLabel = NSTextField(labelWithString: note)
                 noteLabel.font = .systemFont(ofSize: 10.5)
                 noteLabel.textColor = .secondaryLabelColor
-                noteLabel.alignment = .left
+                noteLabel.alignment = .right
                 noteLabel.lineBreakMode = .byTruncatingTail
                 noteLabel.isHidden = note.isEmpty
                 noteLabel.toolTip = note.isEmpty ? nil : note
@@ -152,7 +145,7 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
                 moduleNoteLabels[desc.id] = noteLabel
             }
 
-            let sep = NSBox(frame: NSRect(x: 20, y: 0, width: 320, height: 1))
+            let sep = NSBox(frame: NSRect(x: 18, y: 0, width: initialWidth - 36, height: 1))
             sep.boxType = .separator
             cv.addSubview(sep)
             self.separatorBox = sep
@@ -163,16 +156,18 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         cv.addSubview(iconLbl)
         self.iconLabel = iconLbl
 
-        let iconSeg = NSSegmentedControl(
-            labels: ["Auto", "Dark", "Light"],
-            trackingMode: .selectOne,
-            target: self,
-            action: #selector(iconModeChanged(_:))
-        )
-        iconSeg.controlSize = .small
-        iconSeg.selectedSegment = currentIconMode.segmentIndex
-        cv.addSubview(iconSeg)
-        self.iconModeControl = iconSeg
+        let iconPop = NSPopUpButton(frame: NSRect(x: 82, y: 0, width: 84, height: 22), pullsDown: false)
+        iconPop.controlSize = .small
+        iconPop.font = .systemFont(ofSize: 11.5)
+        for mode in AppIconMode.allCases {
+            iconPop.addItem(withTitle: mode.label)
+            iconPop.lastItem?.representedObject = mode.rawValue
+        }
+        iconPop.target = self
+        iconPop.action = #selector(iconModeChanged(_:))
+        cv.addSubview(iconPop)
+        self.iconModePopup = iconPop
+        selectCurrentIconMode()
 
         let login = NSButton(checkboxWithTitle: "Start on login", target: self, action: #selector(toggledLogin(_:)))
         login.state = isLoginItem() ? .on : .off
@@ -187,52 +182,36 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
 
     private func relayout(descriptors: [ModuleDescriptor], recenter: Bool) {
         guard let w = window else { return }
-        let width: CGFloat = 360
-        let leftMargin: CGFloat = 20
-        let colGap: CGFloat = 16
-        let colWidth: CGFloat = 152
+        let width: CGFloat = 216
+        let leftMargin: CGFloat = 18
+        let usableWidth = width - leftMargin * 2
 
-        var y: CGFloat = 18
+        var y: CGFloat = 16
         if !descriptors.isEmpty {
-            modulesHeaderLabel?.frame = NSRect(x: leftMargin, y: y, width: width - leftMargin * 2, height: 18)
+            modulesHeaderLabel?.frame = NSRect(x: leftMargin, y: y, width: usableWidth, height: 18)
             y += 24
 
             let notesById = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.id, $0.statusNote ?? "") })
-            var idx = 0
-            while idx < moduleOrder.count {
-                let leftId = moduleOrder[idx]
-                let rightId = (idx + 1 < moduleOrder.count) ? moduleOrder[idx + 1] : nil
-                let leftHasNote = !(notesById[leftId]?.isEmpty ?? true)
-                let rightHasNote = rightId.map { !(notesById[$0]?.isEmpty ?? true) } ?? false
-                let rowHasNote = leftHasNote || rightHasNote
-
-                if let cb = moduleCheckboxes[leftId] {
-                    cb.frame = NSRect(x: leftMargin, y: y, width: colWidth, height: 20)
+            for id in moduleOrder {
+                let note = notesById[id] ?? ""
+                let hasNote = !note.isEmpty
+                if let cb = moduleCheckboxes[id] {
+                    cb.frame = NSRect(x: leftMargin, y: y, width: hasNote ? 70 : usableWidth, height: 20)
                 }
-                if let nl = moduleNoteLabels[leftId] {
-                    nl.frame = NSRect(x: leftMargin + 18, y: y + 19, width: colWidth - 18, height: 14)
+                if let nl = moduleNoteLabels[id] {
+                    nl.frame = NSRect(x: leftMargin + 72, y: y + 3, width: usableWidth - 72, height: 14)
                 }
-                if let rId = rightId {
-                    let rightX = leftMargin + colWidth + colGap
-                    if let cb = moduleCheckboxes[rId] {
-                        cb.frame = NSRect(x: rightX, y: y, width: colWidth, height: 20)
-                    }
-                    if let nl = moduleNoteLabels[rId] {
-                        nl.frame = NSRect(x: rightX + 18, y: y + 19, width: colWidth - 18, height: 14)
-                    }
-                }
-                y += rowHasNote ? 38 : 24
-                idx += 2
+                y += 23
             }
 
             y += 6
-            separatorBox?.frame = NSRect(x: leftMargin, y: y, width: width - leftMargin * 2, height: 1)
+            separatorBox?.frame = NSRect(x: leftMargin, y: y, width: usableWidth, height: 1)
             y += 14
         }
 
-        iconLabel?.frame = NSRect(x: leftMargin, y: y + 3, width: 66, height: 18)
-        iconModeControl?.frame = NSRect(x: 92, y: y, width: 248, height: 24)
-        y += 36
+        iconLabel?.frame = NSRect(x: leftMargin, y: y + 2, width: 58, height: 16)
+        iconModePopup?.frame = NSRect(x: leftMargin + 64, y: y, width: 84, height: 21)
+        y += 32
 
         loginCheckbox?.frame = NSRect(x: leftMargin, y: y, width: width - leftMargin * 2, height: 20)
         y += 38
@@ -434,8 +413,16 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
         tile.display()
     }
 
-    @objc private func iconModeChanged(_ sender: NSSegmentedControl) {
-        let mode = AppIconMode.fromSegment(sender.selectedSegment)
+    private func selectCurrentIconMode() {
+        guard let pop = iconModePopup else { return }
+        if let idx = AppIconMode.allCases.firstIndex(of: currentIconMode) {
+            pop.selectItem(at: idx)
+        }
+    }
+
+    @objc private func iconModeChanged(_ sender: NSPopUpButton) {
+        guard let raw = sender.selectedItem?.representedObject as? String,
+              let mode = AppIconMode(rawValue: raw) else { return }
         UserDefaults.standard.set(mode.rawValue, forKey: AppIconMode.defaultsKey)
         applyAppIcon()
     }
