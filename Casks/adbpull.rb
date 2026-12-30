@@ -1,13 +1,13 @@
 cask "adbpull" do
-  version "2.4"
+  version "2.5"
 
   on_arm do
-    sha256 "a4bac8120cac7bbc0816b89f8110c801c47f3bb52f23e45dd1d6201926de8106"
+    sha256 "c80c5060f6e862d9908ffcd25626044d9cc1562232fc91f779b3f7330de304be"
 
     url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-arm64.dmg"
   end
   on_intel do
-    sha256 "9be5d9fe81906f96e12624a63b88c8c9e7a11c6d488eaa26f78b5e92e9076f25"
+    sha256 "be5b54865972f9c99993442e295ed6c33efa14ada0890d433508ed998dc3d62f"
 
     url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-intel.dmg"
   end

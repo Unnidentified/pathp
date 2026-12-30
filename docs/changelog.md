@@ -4,6 +4,77 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
+## 2.5
+
+#### app:
+- Added the isolated `paper` minimal clipboard history module (`5`-column sunk square grid, zoom-to-fill card expansion, configurable `Keep` retention and `Click` copy behavior, `Pause`/`Resume`, and `0600` `paper.json` persistence skipping concealed/file pasteboard items) ([#154](https://github.com/Unnidentified/pathp/pull/154), [#164](https://github.com/Unnidentified/pathp/pull/164))
+- Added a stay-on-top titlebar pushpin icon across all module windows (`Config`, `pathcop`, `adbpull`, `adbpush`, `dnsgate`, `paper`), persisted per module ([#155](https://github.com/Unnidentified/pathp/pull/155), [#162](https://github.com/Unnidentified/pathp/pull/162))
+- Added collapsible per-action behavior submenus in a slimmer `pathcop` window (`pathQuoteSpaces`, `pathMultiline`, `treeIncludeDates`, `treeIncludeHidden`, `contentsMarkdownFences`, `contentsIncludeHidden`, `filenameKeepExtension`, `filenameMultiline`) with smooth chevron animation and fixed sandboxed `FinderSync` resolution of the host `prefs.json` ([#151](https://github.com/Unnidentified/pathp/pull/151), [#152](https://github.com/Unnidentified/pathp/pull/152), [#170](https://github.com/Unnidentified/pathp/pull/170), [#171](https://github.com/Unnidentified/pathp/pull/171))
+- Switched `Config` to a single-column module list with faded grey `open` actions next to enabled modules and an `App icon` dropdown ([#153](https://github.com/Unnidentified/pathp/pull/153), [#165](https://github.com/Unnidentified/pathp/pull/165), [#173](https://github.com/Unnidentified/pathp/pull/173))
+- Added the `dnsgate` titlebar loading progress bar with deferred UI state updates and waited for `launchctl bootout` teardown before bootstrapping the daemon ([#163](https://github.com/Unnidentified/pathp/pull/163), [#167](https://github.com/Unnidentified/pathp/pull/167))
+- Simplified `adbpull` and `adbpush` layouts and prevented initial text-field autofocus on window open ([#149](https://github.com/Unnidentified/pathp/pull/149), [#150](https://github.com/Unnidentified/pathp/pull/150))
+- Added smooth `0.14s` fade-out dismissal on the status menu panel and synced vendored `byper` to stable `3.3.2` (`a4a00005e462`) with smooth popover fade and instant pill dismissal ([#146](https://github.com/Unnidentified/pathp/pull/146), [#148](https://github.com/Unnidentified/pathp/pull/148), [#161](https://github.com/Unnidentified/pathp/pull/161), [#175](https://github.com/Unnidentified/pathp/pull/175))
+- Tinted the `pathp` menu dropdown and `byper` popover outer shell to neutral frosted grey (`NSGlassEffectView` with `NSVisualEffectView` fallback) and added right-aligned white `checkmark.circle.fill` running indicators next to active modules in the menu bar dropdown, including stopping `cfwarpd` tunnel and resetting DNS on `dnsgate` quit ([#134](https://github.com/Unnidentified/pathp/pull/134), [#135](https://github.com/Unnidentified/pathp/pull/135))
+- Bumped vendored `byper` to `3.3.2-rc.3` (`4ed855a9a8f0`) to keep the standalone `byper` app and hosted popover aligned ([#135](https://github.com/Unnidentified/pathp/pull/135))
+- Added the isolated `dnsgate` module with an embedded Go `cfwarpd` LaunchDaemon (`usque` MASQUE `utun` tunnel plus `dnsproxy` local DoH on `127.0.0.1:53`), Touch ID / admin installer, NextDNS profile ID and device name configuration, WARP and encrypted DNS (`NextDNS` / `1.1.1.1` / `Default`) toggles, `Auto` (`1s` / `2s` / `5s`) and manual `Probe` feedback (`Probing...` / `Updated`), live dot tooltips, and a `Details` sheet with daemon stats, `Open Log`, and `Copy` ([#132](https://github.com/Unnidentified/pathp/pull/132))
+- Added `--module <id>` and `PATHP_MODULE=<id>` launch routing for opening a specific module window directly ([#132](https://github.com/Unnidentified/pathp/pull/132))
+- Replaced the status bar `NSMenu` with a borderless `NSGlassEffectView` panel (with `NSVisualEffectView(.menu)` fallback on macOS 11 to 25) matching exact `NSMenu` size, position, and corner radius (`86x141 pt`, `10 pt` radius, arrowless) paired with a transparent 1x1 `NSPopover` anchor for the native selection pill, fixing menu dismissal and pill flicker when switching between `pathp` and `byper` ([#128](https://github.com/Unnidentified/pathp/pull/128))
+- Kept open `pathp` windows (`adbpull`, `adbpush`, `Config`) focused with no traffic-light or default-button dimming while switching between the `pathp` menu and `byper` popover, using local key monitors for Escape, arrow keys, and Return ([#128](https://github.com/Unnidentified/pathp/pull/128))
+- Fixed single-click and double-click closing on the `pathp` menu bar icon ([#128](https://github.com/Unnidentified/pathp/pull/128))
+- Bumped vendored `byper` to `3.3.2-rc.2` (`f1da3c523354`), picking up the IEEE-754 battery percentage truncation fix, immediate pill percentage sync, and non-key popover focus handling ([#128](https://github.com/Unnidentified/pathp/pull/128))
+- Relinked `Casks/adbpull.rb` from the retired `Unnidentified/adbpull` repository to live `pathp` releases ([#129](https://github.com/Unnidentified/pathp/pull/129))
+- Fixed `Homebrew/OSDependsOn` (`depends_on :macos`) and updated cask text to mention `adbpush` and `arm64` `byper` ([#130](https://github.com/Unnidentified/pathp/pull/130))
+
+</br>
+
+| Menu bar | `Config` window | Hosted `byper` popover |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/menubar.png" width="172" alt="Menu bar dropdown with running checkmarks, paper, and Config" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/config.png" width="240" alt="Config window with single-column module list, open links, and App icon dropdown" /> | <img src="https://raw.githubusercontent.com/Unnidentified/byper/main/docs/ui/popover-cutout.png" width="290" alt="Background-free cutout of the byper 3.3.2 Liquid Glass popover" /> |
+
+| `dnsgate` window | `pathcop` window | `paper` window |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/dnsgate.png" width="330" alt="dnsgate window with MASQUE tunnel, NextDNS, profile config, and pin icon" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/pathcop.png" width="240" alt="Slimmer pathcop window with collapsible submenus and pin icon" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/paper.png" width="180" alt="paper clipboard history window with sunk tile grid and retention controls" /> |
+
+| `adbpull` window | `adbpush` window |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/adbpull.png" width="370" alt="Simplified adbpull window with titlebar pin icon" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.5/adbpush.png" width="410" alt="Simplified adbpush window with titlebar pin icon" /> |
+
+#### repo:
+* chore: prepare 2.5 release and notes by @Unnidentified in [#181](https://github.com/Unnidentified/pathp/pull/181)
+* docs: audit and update documentation for 2.5 by @Unnidentified in [#179](https://github.com/Unnidentified/pathp/pull/179)
+* fix: include DnsGateLogic and PaperStore in release.sh tests by @Unnidentified in [#177](https://github.com/Unnidentified/pathp/pull/177)
+* chore: sync vendored byper 3.3.2 by @Unnidentified in [#175](https://github.com/Unnidentified/pathp/pull/175)
+* feat: add faded open action next to Config modules by @Unnidentified in [#173](https://github.com/Unnidentified/pathp/pull/173)
+* feat: make pathcop window slimmer by @Unnidentified in [#171](https://github.com/Unnidentified/pathp/pull/171)
+* fix: smooth pathcop expand arrow and instant subcontent by @Unnidentified in [#170](https://github.com/Unnidentified/pathp/pull/170)
+* fix: wait for launchd teardown before dnsgate bootstrap by @Unnidentified in [#167](https://github.com/Unnidentified/pathp/pull/167)
+* feat: switch Config to single-column list and icon dropdown by @Unnidentified in [#165](https://github.com/Unnidentified/pathp/pull/165)
+* feat: shrink paper window and zoom tile expansion by @Unnidentified in [#164](https://github.com/Unnidentified/pathp/pull/164)
+* feat: add dnsgate titlebar loading bar and defer state updates by @Unnidentified in [#163](https://github.com/Unnidentified/pathp/pull/163)
+* fix: refine titlebar pin icon outline, tilt, and corner alignment by @Unnidentified in [#162](https://github.com/Unnidentified/pathp/pull/162)
+* chore: sync vendored byper instant pill dismissal by @Unnidentified in [#161](https://github.com/Unnidentified/pathp/pull/161)
+* feat: add stay-on-top pin icon to module windows by @Unnidentified in [#155](https://github.com/Unnidentified/pathp/pull/155)
+* feat: add paper minimal clipboard history module by @Unnidentified in [#154](https://github.com/Unnidentified/pathp/pull/154)
+* feat: lay out Config modules in a two-column grid by @Unnidentified in [#153](https://github.com/Unnidentified/pathp/pull/153)
+* feat: add collapsible pathcop submenus and behavior toggles by @Unnidentified in [#152](https://github.com/Unnidentified/pathp/pull/152)
+* fix: read host prefs.json from sandboxed FinderSync by @Unnidentified in [#151](https://github.com/Unnidentified/pathp/pull/151)
+* fix: prevent initial text field focus in adbpull and adbpush by @Unnidentified in [#150](https://github.com/Unnidentified/pathp/pull/150)
+* fix: simplify adbpull and adbpush window layouts by @Unnidentified in [#149](https://github.com/Unnidentified/pathp/pull/149)
+* chore: sync vendored byper popover smooth fade by @Unnidentified in [#148](https://github.com/Unnidentified/pathp/pull/148)
+* fix: fade out status menu popover smoothly on dismiss by @Unnidentified in [#146](https://github.com/Unnidentified/pathp/pull/146)
+* docs: require per-item GitHub issues and Fixes links by @Unnidentified in [#145](https://github.com/Unnidentified/pathp/pull/145)
+* chore: sync vendored byper 3.3.2-rc.3 and sync docs by @Unnidentified in [#135](https://github.com/Unnidentified/pathp/pull/135)
+* feat: add menu running checkmarks and neutral shell tint by @Unnidentified in [#134](https://github.com/Unnidentified/pathp/pull/134)
+* docs: document dnsgate and cumulative prereleases by @Unnidentified in [#133](https://github.com/Unnidentified/pathp/pull/133)
+* feat: add dnsgate WARP and NextDNS module by @Unnidentified in [#132](https://github.com/Unnidentified/pathp/pull/132)
+* docs: clarify darkAqua lock on Android windows by @Unnidentified in [#131](https://github.com/Unnidentified/pathp/pull/131)
+* chore: fix cask depends_on and mention adbpush by @Unnidentified in [#130](https://github.com/Unnidentified/pathp/pull/130)
+* fix: relink adbpull cask to pathp releases by @Unnidentified in [#129](https://github.com/Unnidentified/pathp/pull/129)
+* fix: switch status menu to popover and bump byper by @Unnidentified in [#128](https://github.com/Unnidentified/pathp/pull/128)
+* docs: record release visual placement and rc rules by @Unnidentified in [#126](https://github.com/Unnidentified/pathp/pull/126)
+
+> Full Changelog: [2.4...2.5](https://github.com/Unnidentified/pathp/compare/2.4...2.5)
+
 ## 2.4
 
 #### app:
