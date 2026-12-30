@@ -160,40 +160,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         prefsDir.appendingPathComponent("prefs.json")
     }
 
-    private struct Prefs: Codable {
-        var enabled: Bool = true
-        var copyPath: Bool = true
-        var copyTree: Bool = true
-        var copyContents: Bool = true
-        var copyFilename: Bool = true
-        var pathQuoteSpaces: Bool = true
-        var pathMultiline: Bool = false
-        var treeIncludeDates: Bool = true
-        var treeIncludeHidden: Bool = false
-        var contentsMarkdownFences: Bool = true
-        var contentsIncludeHidden: Bool = false
-        var filenameKeepExtension: Bool = true
-        var filenameMultiline: Bool = false
-
-        init() {}
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            self.enabled = (try? c.decode(Bool.self, forKey: .enabled)) ?? true
-            self.copyPath = (try? c.decode(Bool.self, forKey: .copyPath)) ?? true
-            self.copyTree = (try? c.decode(Bool.self, forKey: .copyTree)) ?? true
-            self.copyContents = (try? c.decode(Bool.self, forKey: .copyContents)) ?? true
-            self.copyFilename = (try? c.decode(Bool.self, forKey: .copyFilename)) ?? true
-            self.pathQuoteSpaces = (try? c.decode(Bool.self, forKey: .pathQuoteSpaces)) ?? true
-            self.pathMultiline = (try? c.decode(Bool.self, forKey: .pathMultiline)) ?? false
-            self.treeIncludeDates = (try? c.decode(Bool.self, forKey: .treeIncludeDates)) ?? true
-            self.treeIncludeHidden = (try? c.decode(Bool.self, forKey: .treeIncludeHidden)) ?? false
-            self.contentsMarkdownFences = (try? c.decode(Bool.self, forKey: .contentsMarkdownFences)) ?? true
-            self.contentsIncludeHidden = (try? c.decode(Bool.self, forKey: .contentsIncludeHidden)) ?? false
-            self.filenameKeepExtension = (try? c.decode(Bool.self, forKey: .filenameKeepExtension)) ?? true
-            self.filenameMultiline = (try? c.decode(Bool.self, forKey: .filenameMultiline)) ?? false
-        }
-    }
+    private typealias Prefs = PathcopPrefs
 
     private struct OptionRowUI {
         let key: String

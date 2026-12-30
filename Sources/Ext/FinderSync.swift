@@ -42,16 +42,16 @@ class FinderSync: FIFinderSync {
     private struct Prefs {
         var enabled: Bool = true
         var copyPath: Bool = true
-        var copyTree: Bool = true
+        var copyTree: Bool = false
         var copyContents: Bool = true
-        var copyFilename: Bool = true
+        var copyFilename: Bool = false
         var pathQuoteSpaces: Bool = true
         var pathMultiline: Bool = false
-        var treeIncludeDates: Bool = true
+        var treeIncludeDates: Bool = false
         var treeIncludeHidden: Bool = false
         var contentsMarkdownFences: Bool = true
         var contentsIncludeHidden: Bool = false
-        var filenameKeepExtension: Bool = true
+        var filenameKeepExtension: Bool = false
         var filenameMultiline: Bool = false
     }
 
@@ -62,16 +62,16 @@ class FinderSync: FIFinderSync {
             return Prefs(
                 enabled: (obj["enabled"] as? Bool) ?? true,
                 copyPath: (obj["copyPath"] as? Bool) ?? true,
-                copyTree: (obj["copyTree"] as? Bool) ?? true,
+                copyTree: (obj["copyTree"] as? Bool) ?? false,
                 copyContents: (obj["copyContents"] as? Bool) ?? true,
-                copyFilename: (obj["copyFilename"] as? Bool) ?? true,
+                copyFilename: (obj["copyFilename"] as? Bool) ?? false,
                 pathQuoteSpaces: (obj["pathQuoteSpaces"] as? Bool) ?? true,
                 pathMultiline: (obj["pathMultiline"] as? Bool) ?? false,
-                treeIncludeDates: (obj["treeIncludeDates"] as? Bool) ?? true,
+                treeIncludeDates: (obj["treeIncludeDates"] as? Bool) ?? false,
                 treeIncludeHidden: (obj["treeIncludeHidden"] as? Bool) ?? false,
                 contentsMarkdownFences: (obj["contentsMarkdownFences"] as? Bool) ?? true,
                 contentsIncludeHidden: (obj["contentsIncludeHidden"] as? Bool) ?? false,
-                filenameKeepExtension: (obj["filenameKeepExtension"] as? Bool) ?? true,
+                filenameKeepExtension: (obj["filenameKeepExtension"] as? Bool) ?? false,
                 filenameMultiline: (obj["filenameMultiline"] as? Bool) ?? false
             )
         }
