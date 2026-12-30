@@ -152,12 +152,14 @@ private final class WindowPinAccessoryController: NSTitlebarAccessoryViewControl
         let img = NSImage(size: size, flipped: false) { rect in
             NSGraphicsContext.saveGraphicsState()
             let transform = NSAffineTransform()
-            transform.translateX(by: rect.midX, yBy: rect.midY)
+            // Minimal exterior-only pushpin silhouette (no inner divider lines),
+            // proportioned to match a 10.5 pt (21 px at 2x) titlebar icon height.
+            transform.translateX(by: rect.midX, yBy: rect.midY + 0.35)
             // Tilt clockwise slightly so the head leans to the right.
             transform.rotate(byDegrees: -22)
+            transform.scale(by: 0.91)
             transform.concat()
 
-            // Minimal exterior-only pushpin silhouette (no inner divider lines).
             let body = NSBezierPath()
             body.move(to: NSPoint(x: -2.4, y: 4.5))
             body.line(to: NSPoint(x: 2.4, y: 4.5))
@@ -181,7 +183,7 @@ private final class WindowPinAccessoryController: NSTitlebarAccessoryViewControl
             body.line(to: NSPoint(x: -2.4, y: 3.4))
             body.close()
 
-            body.lineWidth = 1.15
+            body.lineWidth = 1.25
             body.lineJoinStyle = .round
             body.lineCapStyle = .round
 
@@ -195,7 +197,7 @@ private final class WindowPinAccessoryController: NSTitlebarAccessoryViewControl
             let needle = NSBezierPath()
             needle.move(to: NSPoint(x: 0, y: -1.7))
             needle.line(to: NSPoint(x: 0, y: -5.2))
-            needle.lineWidth = 1.15
+            needle.lineWidth = 1.25
             needle.lineCapStyle = .round
             needle.stroke()
 
