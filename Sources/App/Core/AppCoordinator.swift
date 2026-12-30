@@ -1,6 +1,10 @@
 import Cocoa
 
 final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
+    private static let mainStatusItemAutosaveName = "com.gefaass.pathp.main"
+    private static let mainStatusItemVisibleCCKey = "NSStatusItem VisibleCC com.gefaass.pathp.main"
+    private static let statusItemMigrationKey = "statusItem.autosaveMigrated.v1"
+
     private let primaryModules: [AppModule]
     private let utilityModules: [AppModule]
     private let defaultLaunchModuleId: String
@@ -162,6 +166,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        migrateUnnamedStatusItemDefaults()
         NSApp.setActivationPolicy(.regular)
         buildMainMenu()
 
@@ -174,6 +179,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         }
 
         let nc = NotificationCenter.default
+        let screenObs = nc.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.ensureMainStatusItemVisibleIfAllowed()
+        }
+        appActivationObservers.append(screenObs)
         for name in [NSApplication.didBecomeActiveNotification, NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification] {
             let obs = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self = self, NSApp.activationPolicy() == .regular else { return }
@@ -324,8 +337,38 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         }
     }
 
+    private func migrateUnnamedStatusItemDefaults() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.statusItemMigrationKey) else { return }
+        let legacyPrefixes = [
+            "NSStatusItem VisibleCC Item-",
+            "NSStatusItem Visible Item-",
+            "NSStatusItem Preferred Position Item-"
+        ]
+        for key in defaults.dictionaryRepresentation().keys {
+            if legacyPrefixes.contains(where: { key.hasPrefix($0) }) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        defaults.set(true, forKey: Self.statusItemMigrationKey)
+    }
+
+    private func ensureMainStatusItemVisibleIfAllowed() {
+        guard let item = statusItem else { return }
+        let allowed = UserDefaults.standard.object(forKey: Self.mainStatusItemVisibleCCKey) as? Bool ?? true
+        if allowed, !item.isVisible {
+            item.isVisible = true
+        }
+    }
+
     private func buildStatusBarMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = Self.mainStatusItemAutosaveName
+        let allowed = UserDefaults.standard.object(forKey: Self.mainStatusItemVisibleCCKey) as? Bool ?? true
+        if allowed {
+            item.isVisible = true
+        }
+        statusItem = item
         let popover = StatusMenuPopover()
         popover.setItems(statusMenuPopoverItems())
         popover.onWillShow = { [weak self] in
@@ -376,9 +419,13 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         // toggling #N icons off and back on keeps their menu bar positions intact.
         if standaloneItemPool.count < badges.count {
             let needed = badges.count - standaloneItemPool.count
+            let baseIndex = standaloneItemPool.count
             var added: [NSStatusItem] = []
-            for _ in 0..<needed {
-                added.append(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
+            for i in 0..<needed {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+                item.autosaveName = "com.gefaass.pathp.badge.\(baseIndex + i)"
+                item.isVisible = true
+                added.append(item)
             }
             // NSStatusBar inserts newly created items to the left of existing ones.
             standaloneItemPool = added.reversed() + standaloneItemPool
