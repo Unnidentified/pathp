@@ -70,7 +70,7 @@ One boundary is absolute: all `adb` work runs in the host app, under `Sources/Ap
 
 Every time `byper` is updated in `pathp`, apply those same changes to the `Unnidentified/byper` repository first (or in lockstep), tag the corresponding release or cumulative `-rc` there, and sync it back instead of leaving `Vendor/byper/` diverged.
 
-To bump the pinned `Unnidentified/byper` release (currently `3.3.2`, commit `a4a00005e462`):
+To bump the pinned `Unnidentified/byper` release (currently `3.3.2`, commit `d94d193585af`):
 
 ```bash
 ./scripts/sync-byper.sh <tag>
