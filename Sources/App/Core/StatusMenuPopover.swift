@@ -1,22 +1,23 @@
 import Cocoa
 
 struct StatusMenuPopoverItem {
+    let moduleId: String?
     let title: String
     let isSeparator: Bool
     let hasStatusSlot: Bool
     let isRunning: Bool
     let action: (() -> Void)?
 
-    static func module(_ title: String, isRunning: Bool, handler: @escaping () -> Void) -> StatusMenuPopoverItem {
-        StatusMenuPopoverItem(title: title, isSeparator: false, hasStatusSlot: true, isRunning: isRunning, action: handler)
+    static func module(id: String, _ title: String, isRunning: Bool, handler: @escaping () -> Void) -> StatusMenuPopoverItem {
+        StatusMenuPopoverItem(moduleId: id, title: title, isSeparator: false, hasStatusSlot: true, isRunning: isRunning, action: handler)
     }
 
     static func action(_ title: String, handler: @escaping () -> Void) -> StatusMenuPopoverItem {
-        StatusMenuPopoverItem(title: title, isSeparator: false, hasStatusSlot: false, isRunning: false, action: handler)
+        StatusMenuPopoverItem(moduleId: nil, title: title, isSeparator: false, hasStatusSlot: false, isRunning: false, action: handler)
     }
 
     static var separator: StatusMenuPopoverItem {
-        StatusMenuPopoverItem(title: "", isSeparator: true, hasStatusSlot: false, isRunning: false, action: nil)
+        StatusMenuPopoverItem(moduleId: nil, title: "", isSeparator: true, hasStatusSlot: false, isRunning: false, action: nil)
     }
 }
 
@@ -54,6 +55,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
     var isShown: Bool { panel.isVisible && !isClosing }
 
     var onWillShow: (() -> Void)?
+    var onReorder: (([String]) -> Void)?
     var shouldDeferDismissOnMouseDown: ((NSEvent) -> Bool)?
 
     override init() {
@@ -86,9 +88,16 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
         menuView.onDismiss = { [weak self] in
             self?.close()
         }
+        menuView.onReorder = { [weak self] ids in
+            self?.onReorder?(ids)
+        }
     }
 
     func setItems(_ items: [StatusMenuPopoverItem]) {
+        if menuView.isDraggingRow {
+            menuView.deferSetItems(items)
+            return
+        }
         let oldMaxY = panel.frame.maxY
         let wasVisible = panel.isVisible && !isClosing
         menuView.setItems(items)
@@ -196,6 +205,7 @@ final class StatusMenuPopover: NSObject, NSWindowDelegate {
         if anchorPopover.isShown {
             anchorPopover.close()
         }
+        menuView.cancelActiveDrag()
         menuView.resetSelection()
         if immediate || fadeOutDuration == 0 {
             closeGeneration &+= 1
@@ -472,9 +482,15 @@ private final class StatusMenuListView: NSView {
     private let font = NSFont.menuFont(ofSize: 13)
 
     private var items: [StatusMenuPopoverItem] = []
+    private var pendingItems: [StatusMenuPopoverItem]?
     private var rowViews: [NSView] = []
     private var highlightedIndex: Int?
+    private(set) var isDraggingRow = false
+    private var reorderableButtons: [StatusMenuRowButton] = []
+    private var reorderableSlotYs: [CGFloat] = []
+    private var dragInitialOriginY: CGFloat = 0
     var onDismiss: (() -> Void)?
+    var onReorder: (([String]) -> Void)?
 
     private(set) var preferredSize = NSSize(width: 86, height: 141)
 
@@ -484,7 +500,7 @@ private final class StatusMenuListView: NSView {
     func setItems(_ newItems: [StatusMenuPopoverItem]) {
         let prevHighlight = highlightedIndex
         let sameStructure = (items.count == newItems.count) && zip(items, newItems).allSatisfy {
-            $0.isSeparator == $1.isSeparator && $0.title == $1.title && $0.hasStatusSlot == $1.hasStatusSlot
+            $0.moduleId == $1.moduleId && $0.isSeparator == $1.isSeparator && $0.title == $1.title && $0.hasStatusSlot == $1.hasStatusSlot
         }
         items = newItems
         rebuild()
@@ -493,6 +509,24 @@ private final class StatusMenuListView: NSView {
         }
     }
 
+    func deferSetItems(_ newItems: [StatusMenuPopoverItem]) {
+        pendingItems = newItems
+    }
+
+    func cancelActiveDrag() {
+        guard isDraggingRow else { return }
+        isDraggingRow = false
+        for (idx, btn) in reorderableButtons.enumerated() where idx < reorderableSlotYs.count {
+            btn.setDragActive(false)
+            btn.frame.origin.y = reorderableSlotYs[idx]
+        }
+        reorderableButtons.removeAll()
+        reorderableSlotYs.removeAll()
+        if let pending = pendingItems {
+            pendingItems = nil
+            setItems(pending)
+        }
+    }
     func resetSelection() {
         setHighlightedIndex(nil)
     }
@@ -527,7 +561,7 @@ private final class StatusMenuListView: NSView {
         let width = max(minWidth, ceil(maxRowInnerWidth + outerPadX * 2))
 
         var y = outerPadY
-        for (idx, item) in items.enumerated() {
+        for item in items {
             if item.isSeparator {
                 let sep = NSView(frame: NSRect(x: outerPadX + rowPadX, y: y + floor(sepHeight / 2), width: width - (outerPadX + rowPadX) * 2, height: 1))
                 sep.wantsLayer = true
@@ -537,6 +571,7 @@ private final class StatusMenuListView: NSView {
                 y += sepHeight
             } else {
                 let btn = StatusMenuRowButton(
+                    moduleId: item.moduleId,
                     title: item.title,
                     font: font,
                     padX: rowPadX,
@@ -545,17 +580,38 @@ private final class StatusMenuListView: NSView {
                     iconRightPad: statusIconRightPad,
                     frame: NSRect(x: outerPadX, y: y, width: width - outerPadX * 2, height: rowHeight)
                 )
-                btn.onHover = { [weak self] inside in
-                    guard let self = self else { return }
+                btn.isHoverSuppressed = { [weak self] in
+                    self?.isDraggingRow ?? false
+                }
+                btn.canBeginDrag = { [weak self] in
+                    guard let self = self, item.moduleId != nil else { return false }
+                    return self.items.filter { $0.moduleId != nil }.count > 1
+                }
+                btn.onHover = { [weak self, weak btn] inside in
+                    guard let self = self, let btn = btn, !self.isDraggingRow else { return }
+                    guard let curIdx = self.rowViews.firstIndex(where: { $0 === btn }) else { return }
                     if inside {
-                        self.setHighlightedIndex(idx)
-                    } else if self.highlightedIndex == idx {
+                        self.setHighlightedIndex(curIdx)
+                    } else if self.highlightedIndex == curIdx {
                         self.setHighlightedIndex(nil)
                     }
                 }
-                btn.onPress = { [weak self] in
-                    guard let self = self else { return }
-                    self.triggerItem(at: idx)
+                btn.onPress = { [weak self, weak btn] in
+                    guard let self = self, let btn = btn else { return }
+                    guard let curIdx = self.rowViews.firstIndex(where: { $0 === btn }) else { return }
+                    self.triggerItem(at: curIdx)
+                }
+                btn.onDragBegin = { [weak self, weak btn] in
+                    guard let self = self, let btn = btn else { return }
+                    self.beginRowDrag(btn)
+                }
+                btn.onDragMove = { [weak self, weak btn] deltaY in
+                    guard let self = self, let btn = btn else { return }
+                    self.moveRowDrag(btn, deltaY: deltaY)
+                }
+                btn.onDragEnd = { [weak self, weak btn] in
+                    guard let self = self, let btn = btn else { return }
+                    self.endRowDrag(btn)
                 }
                 addSubview(btn)
                 rowViews.append(btn)
@@ -567,6 +623,110 @@ private final class StatusMenuListView: NSView {
         frame = NSRect(origin: .zero, size: preferredSize)
     }
 
+    private func beginRowDrag(_ row: StatusMenuRowButton) {
+        let primaryRows = rowViews.compactMap { view -> StatusMenuRowButton? in
+            guard let btn = view as? StatusMenuRowButton, btn.moduleId != nil else { return nil }
+            return btn
+        }
+        guard primaryRows.count > 1 else { return }
+        isDraggingRow = true
+        reorderableButtons = primaryRows
+        reorderableSlotYs = primaryRows.map { $0.frame.origin.y }
+        dragInitialOriginY = row.frame.origin.y
+        addSubview(row, positioned: .above, relativeTo: nil)
+        row.setDragActive(true)
+        if let rowIdx = rowViews.firstIndex(where: { $0 === row }) {
+            setHighlightedIndex(rowIdx)
+        }
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    private func moveRowDrag(_ row: StatusMenuRowButton, deltaY: CGFloat) {
+        guard isDraggingRow,
+              let minY = reorderableSlotYs.first,
+              let maxY = reorderableSlotYs.last else { return }
+        let clampedY = min(max(dragInitialOriginY + deltaY, minY), maxY)
+        row.frame.origin.y = clampedY
+
+        let midY = clampedY + rowHeight / 2
+        var targetSlot = 0
+        var bestDist = CGFloat.greatestFiniteMagnitude
+        for (idx, slotY) in reorderableSlotYs.enumerated() {
+            let d = abs((slotY + rowHeight / 2) - midY)
+            if d < bestDist {
+                bestDist = d
+                targetSlot = idx
+            }
+        }
+
+        guard let currentSlot = reorderableButtons.firstIndex(where: { $0 === row }),
+              currentSlot != targetSlot else { return }
+
+        reorderableButtons.remove(at: currentSlot)
+        reorderableButtons.insert(row, at: targetSlot)
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let duration: TimeInterval = reduceMotion ? 0 : 0.12
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.allowsImplicitAnimation = true
+            for (idx, btn) in reorderableButtons.enumerated() where btn !== row {
+                btn.animator().frame.origin.y = reorderableSlotYs[idx]
+            }
+        }
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    private func endRowDrag(_ row: StatusMenuRowButton) {
+        guard isDraggingRow else { return }
+        isDraggingRow = false
+        row.setDragActive(false)
+
+        let finalSlot = reorderableButtons.firstIndex(where: { $0 === row }) ?? 0
+        let finalY = finalSlot < reorderableSlotYs.count ? reorderableSlotYs[finalSlot] : row.frame.origin.y
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let duration: TimeInterval = reduceMotion ? 0 : 0.10
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.allowsImplicitAnimation = true
+            row.animator().frame.origin.y = finalY
+        }
+
+        let slotIndices = rowViews.indices.filter {
+            (rowViews[$0] as? StatusMenuRowButton)?.moduleId != nil
+        }
+        if slotIndices.count == reorderableButtons.count {
+            var reorderedItems = items
+            var reorderedViews = rowViews
+            let oldItemsById = Dictionary(uniqueKeysWithValues: slotIndices.compactMap { idx -> (String, StatusMenuPopoverItem)? in
+                guard let id = items[idx].moduleId else { return nil }
+                return (id, items[idx])
+            })
+            for (pos, rowIdx) in slotIndices.enumerated() {
+                let btn = reorderableButtons[pos]
+                reorderedViews[rowIdx] = btn
+                if let id = btn.moduleId, let item = oldItemsById[id] {
+                    reorderedItems[rowIdx] = item
+                }
+            }
+            items = reorderedItems
+            rowViews = reorderedViews
+        }
+
+        let newOrder = reorderableButtons.compactMap { $0.moduleId }
+        reorderableButtons.removeAll()
+        reorderableSlotYs.removeAll()
+        if let rowIdx = rowViews.firstIndex(where: { $0 === row }) {
+            setHighlightedIndex(rowIdx)
+        }
+        onReorder?(newOrder)
+        if let pending = pendingItems {
+            pendingItems = nil
+            setItems(pending)
+        }
+    }
     private func setHighlightedIndex(_ index: Int?) {
         highlightedIndex = index
         for (idx, view) in rowViews.enumerated() {
@@ -650,16 +810,27 @@ private final class StatusMenuRowButton: NSView {
         return img
     }()
 
+    let moduleId: String?
     private let label = NSTextField(labelWithString: "")
     private var statusImageView: NSImageView?
     private let padX: CGFloat
     private var tracking: NSTrackingArea?
     private var isHighlighted = false
+    private var isDragActive = false
+    private var dragHoldWorkItem: DispatchWorkItem?
+    private var dragDidActivate = false
+    private var dragStartInSuperview: NSPoint = .zero
 
+    var isHoverSuppressed: (() -> Bool)?
+    var canBeginDrag: (() -> Bool)?
     var onHover: ((Bool) -> Void)?
     var onPress: (() -> Void)?
+    var onDragBegin: (() -> Void)?
+    var onDragMove: ((CGFloat) -> Void)?
+    var onDragEnd: (() -> Void)?
 
     init(
+        moduleId: String?,
         title: String,
         font: NSFont,
         padX: CGFloat,
@@ -668,6 +839,7 @@ private final class StatusMenuRowButton: NSView {
         iconRightPad: CGFloat,
         frame: NSRect
     ) {
+        self.moduleId = moduleId
         self.padX = padX
         super.init(frame: frame)
         wantsLayer = true
@@ -737,24 +909,68 @@ private final class StatusMenuRowButton: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        if isHoverSuppressed?() == true { return }
         onHover?(true)
     }
 
     override func mouseExited(with event: NSEvent) {
+        if isHoverSuppressed?() == true { return }
         onHover?(false)
     }
 
     override func mouseDown(with event: NSEvent) {
         setHighlighted(true)
+        dragHoldWorkItem?.cancel()
+        dragHoldWorkItem = nil
+        dragDidActivate = false
+        guard canBeginDrag?() == true, let sup = superview else { return }
+        dragStartInSuperview = sup.convert(event.locationInWindow, from: nil)
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.dragHoldWorkItem = nil
+            self.dragDidActivate = true
+            self.onDragBegin?()
+        }
+        dragHoldWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20, execute: work)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let sup = superview else { return }
+        let pt = sup.convert(event.locationInWindow, from: nil)
+        if dragDidActivate {
+            onDragMove?(pt.y - dragStartInSuperview.y)
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
+        dragHoldWorkItem?.cancel()
+        dragHoldWorkItem = nil
+        if dragDidActivate {
+            dragDidActivate = false
+            onDragEnd?()
+            return
+        }
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         if inside {
             onPress?()
         } else {
             setHighlighted(false)
         }
+    }
+
+    func setDragActive(_ active: Bool) {
+        isDragActive = active
+        if active {
+            layer?.borderWidth = 1
+            layer?.borderColor = NSColor.white.withAlphaComponent(0.32).cgColor
+            alphaValue = 0.96
+        } else {
+            layer?.borderWidth = 0
+            layer?.borderColor = nil
+            alphaValue = 1
+        }
+        refreshColors()
     }
 
     override func accessibilityPerformPress() -> Bool {
@@ -768,7 +984,7 @@ private final class StatusMenuRowButton: NSView {
     }
 
     func refreshColors() {
-        if isHighlighted {
+        if isHighlighted || isDragActive {
             layer?.backgroundColor = NSColor.controlAccentColor.cgColor
             label.textColor = .white
         } else {

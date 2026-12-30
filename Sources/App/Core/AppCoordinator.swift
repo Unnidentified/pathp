@@ -7,6 +7,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
     private var statusItem: NSStatusItem?
     private var statusMenuPopover: StatusMenuPopover?
     private var appMainMenu: NSMenu?
+    private var standaloneStatusItems: [(moduleId: String, number: Int, item: NSStatusItem)] = []
+    private var appActivationObservers: [NSObjectProtocol] = []
+    private var lastPolicyWasAccessory = false
     private var isShuttingDown = false
 
     private var allModules: [AppModule] {
@@ -37,7 +40,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
                 isEnabled: isPrimaryModuleEnabled($0.moduleId),
                 isSupported: $0.isSupportedOnCurrentHost,
                 statusNote: $0.statusNote,
-                canOpen: isPrimaryModuleEnabled($0.moduleId) && $0.isSupportedOnCurrentHost && $0.canOpenFromConfig
+                canOpen: isPrimaryModuleEnabled($0.moduleId) && $0.isSupportedOnCurrentHost && $0.canOpenFromConfig,
+                isWindowOpen: $0.isWindowVisible,
+                isHiddenInMenu: CoordinatorMenuLogic.isHiddenInMenu($0.moduleId),
+                canHideInMenu: !$0.hasOwnStatusItem
             )
         }
     }
@@ -81,17 +87,52 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
             module.disableModule()
         }
         rebuildMenus()
+        rebuildStandaloneMenubarIcons()
         syncActivationPolicy()
-        for utility in utilityModules {
-            if let config = utility as? ConfigModule {
-                config.refreshModuleStates()
-            }
-        }
+        refreshConfigModuleStates()
         return true
     }
 
     func openPrimaryModule(_ id: String) {
         openModule(id: id)
+    }
+
+    func closePrimaryModule(_ id: String) {
+        guard let primary = primaryModules.first(where: { $0.moduleId == id }) else { return }
+        primary.closeWindow()
+    }
+
+    func setPrimaryModule(_ id: String, hiddenInMenu: Bool) {
+        guard primaryModules.contains(where: { $0.moduleId == id && !$0.hasOwnStatusItem }) else { return }
+        CoordinatorMenuLogic.setHiddenInMenu(id, hidden: hiddenInMenu)
+        rebuildMenus()
+        refreshConfigModuleStates()
+    }
+
+    func menubarIconSettings() -> MenubarIconSettings {
+        CoordinatorMenuLogic.loadMenubarIconSettings(eligibleIds: eligibleMenubarIconModuleIds())
+    }
+
+    func updateMenubarIconSettings(_ settings: MenubarIconSettings) {
+        CoordinatorMenuLogic.saveMenubarIconSettings(settings, eligibleIds: eligibleMenubarIconModuleIds())
+        rebuildStandaloneMenubarIcons()
+        refreshConfigModuleStates()
+    }
+
+    private func eligibleMenubarIconModuleIds() -> [String] {
+        primaryModules.filter { !$0.hasOwnStatusItem }.map { $0.moduleId }
+    }
+
+    private func enabledPrimaryModuleIdSet() -> Set<String> {
+        Set(primaryModules.filter { isPrimaryModuleEnabled($0.moduleId) }.map { $0.moduleId })
+    }
+
+    private func refreshConfigModuleStates() {
+        for utility in utilityModules {
+            if let config = utility as? ConfigModule {
+                config.refreshModuleStates()
+            }
+        }
     }
 
     func isCoordinatorStatusItemHit(at screenPoint: NSPoint) -> Bool {
@@ -131,6 +172,15 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
             self?.isShuttingDown = true
         }
 
+        let nc = NotificationCenter.default
+        for name in [NSApplication.didBecomeActiveNotification, NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification] {
+            let obs = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self, NSApp.activationPolicy() == .regular else { return }
+                self.reapplyConfigAppIcon(afterPolicyRestore: false)
+            }
+            appActivationObservers.append(obs)
+        }
+
         for module in primaryModules {
             module.onWindowStateChanged = { [weak self] in
                 self?.handleModuleStateChanged()
@@ -149,6 +199,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         }
 
         buildStatusBarMenu()
+        rebuildStandaloneMenubarIcons()
 
         if wasLaunchedAsLoginItem() {
             syncActivationPolicy()
@@ -188,18 +239,30 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         return img
     }
 
+    private func orderedVisibleMenuModules() -> [AppModule] {
+        let orderedIds = CoordinatorMenuLogic.orderedModuleIds(allIds: primaryModules.map { $0.moduleId })
+        let byId = Dictionary(uniqueKeysWithValues: primaryModules.map { ($0.moduleId, $0) })
+        return orderedIds.compactMap { id -> AppModule? in
+            guard let module = byId[id] else { return nil }
+            guard isPrimaryModuleEnabled(id),
+                  module.showInCoordinatorMenu,
+                  !CoordinatorMenuLogic.isHiddenInMenu(id) else {
+                return nil
+            }
+            return module
+        }
+    }
+
     private func populateModuleMenu(_ menu: NSMenu, quitKeyEquivalent: String) {
         menu.removeAllItems()
-        let enabledPrimary = primaryModules.filter {
-            isPrimaryModuleEnabled($0.moduleId) && $0.showInCoordinatorMenu
-        }
-        for module in enabledPrimary {
+        let visiblePrimary = orderedVisibleMenuModules()
+        for module in visiblePrimary {
             let item = NSMenuItem(title: module.menuTitle, action: #selector(openModuleFromMenu(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = module.moduleId
             menu.addItem(item)
         }
-        if !enabledPrimary.isEmpty {
+        if !visiblePrimary.isEmpty {
             menu.addItem(.separator())
         }
         for module in utilityModules {
@@ -215,16 +278,14 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
     private func statusMenuPopoverItems() -> [StatusMenuPopoverItem] {
         var items: [StatusMenuPopoverItem] = []
-        let enabledPrimary = primaryModules.filter {
-            isPrimaryModuleEnabled($0.moduleId) && $0.showInCoordinatorMenu
-        }
-        for module in enabledPrimary {
+        let visiblePrimary = orderedVisibleMenuModules()
+        for module in visiblePrimary {
             let id = module.moduleId
-            items.append(.module(module.menuTitle, isRunning: module.isModuleRunning) { [weak self] in
+            items.append(.module(id: id, module.menuTitle, isRunning: module.isModuleRunning) { [weak self] in
                 self?.openModule(id: id)
             })
         }
-        if !enabledPrimary.isEmpty {
+        if !visiblePrimary.isEmpty {
             items.append(.separator)
         }
         for module in utilityModules {
@@ -239,9 +300,21 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
         return items
     }
 
+    private func handlePopoverReorder(_ newVisibleIds: [String]) {
+        CoordinatorMenuLogic.saveReorderedVisibleIds(
+            newVisibleIds,
+            allIds: primaryModules.map { $0.moduleId }
+        )
+        if let appMenu = appMainMenu {
+            populateModuleMenu(appMenu, quitKeyEquivalent: "q")
+        }
+    }
+
     private func handleModuleStateChanged() {
         syncActivationPolicy()
         rebuildMenus()
+        rebuildStandaloneMenubarIcons()
+        refreshConfigModuleStates()
     }
     private func rebuildMenus() {
         statusMenuPopover?.setItems(statusMenuPopoverItems())
@@ -268,6 +341,9 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
                 return frame.insetBy(dx: -4, dy: -2).contains(point)
             }
         }
+        popover.onReorder = { [weak self] newOrder in
+            self?.handlePopoverReorder(newOrder)
+        }
         statusMenuPopover = popover
 
         if let btn = statusItem?.button {
@@ -277,6 +353,140 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
             btn.target = self
             btn.action = #selector(toggleStatusMenuPopover(_:))
             btn.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        }
+    }
+
+    private func rebuildStandaloneMenubarIcons() {
+        let badges = CoordinatorMenuLogic.resolvedMenubarIconBadges(
+            settings: menubarIconSettings(),
+            eligibleIds: eligibleMenubarIconModuleIds(),
+            enabledModuleIds: enabledPrimaryModuleIdSet()
+        )
+        let currentBadges = standaloneStatusItems.map {
+            MenubarIconBadge(moduleId: $0.moduleId, number: $0.number)
+        }
+        if currentBadges == badges {
+            return
+        }
+
+        let byId = Dictionary(uniqueKeysWithValues: primaryModules.map { ($0.moduleId, $0) })
+
+        // Reuse existing status items in place so reordering or renumbering never
+        // causes macOS to jump items between pathp and sibling status items.
+        var items: [NSStatusItem] = standaloneStatusItems.map { $0.item }
+        if items.count > badges.count {
+            let excess = items.count - badges.count
+            for i in 0..<excess {
+                NSStatusBar.system.removeStatusItem(items[i])
+            }
+            items.removeFirst(excess)
+        } else if items.count < badges.count {
+            let needed = badges.count - items.count
+            var added: [NSStatusItem] = []
+            for _ in 0..<needed {
+                added.append(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
+            }
+            // NSStatusBar inserts newly created items to the left of existing ones.
+            items = added.reversed() + items
+        }
+
+        // Keep slots ordered left-to-right when window positions are available.
+        let allHaveFrames = items.allSatisfy { ($0.button?.window?.frame.minX ?? 0) > 0 }
+        if allHaveFrames && items.count > 1 {
+            items.sort {
+                ($0.button?.window?.frame.minX ?? 0) < ($1.button?.window?.frame.minX ?? 0)
+            }
+        }
+
+        var updated: [(moduleId: String, number: Int, item: NSStatusItem)] = []
+        for (idx, badge) in badges.enumerated() {
+            let item = items[idx]
+            if let btn = item.button {
+                let modTitle = byId[badge.moduleId]?.menuTitle ?? badge.moduleId
+                btn.image = makeStandaloneStatusImage(number: badge.number)
+                btn.image?.isTemplate = true
+                btn.identifier = NSUserInterfaceItemIdentifier(badge.moduleId)
+                btn.toolTip = "\(modTitle) (\(badge.label))"
+                btn.setAccessibilityLabel("\(modTitle) \(badge.label)")
+                btn.target = self
+                btn.action = #selector(standaloneStatusItemClicked(_:))
+            }
+            updated.append((moduleId: badge.moduleId, number: badge.number, item: item))
+        }
+        standaloneStatusItems = updated
+    }
+
+    private func makeStandaloneStatusImage(number: Int) -> NSImage {
+        let canvasSize = NSSize(width: 14, height: 18)
+        let squareSide: CGFloat = 10
+        let squareRect = CGRect(
+            x: (canvasSize.width - squareSide) / 2.0,
+            y: (canvasSize.height - squareSide) / 2.0,
+            width: squareSide,
+            height: squareSide
+        )
+        let text = "#\(number)"
+        let fontSize: CGFloat = number >= 10 ? 5.6 : 6.8
+        let font = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold)
+        let attr = NSAttributedString(string: text, attributes: [
+            .font: font,
+            .foregroundColor: NSColor.black,
+            .kern: -0.45
+        ])
+        let line = CTLineCreateWithAttributedString(attr)
+        let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+
+        let img = NSImage(size: canvasSize)
+        for scale in [1, 2] {
+            let pxW = Int(canvasSize.width) * scale
+            let pxH = Int(canvasSize.height) * scale
+            guard let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: pxW,
+                pixelsHigh: pxH,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ) else { continue }
+            rep.size = canvasSize
+            NSGraphicsContext.saveGraphicsState()
+            if let nsCtx = NSGraphicsContext(bitmapImageRep: rep) {
+                NSGraphicsContext.current = nsCtx
+                let cg = nsCtx.cgContext
+                cg.setFillColor(NSColor.white.cgColor)
+                cg.fill(squareRect)
+                cg.setBlendMode(.destinationOut)
+                cg.textMatrix = .identity
+                let tx = squareRect.minX + (squareRect.width - glyphBounds.width) / 2.0 - glyphBounds.minX
+                let ty = squareRect.minY + (squareRect.height - glyphBounds.height) / 2.0 - glyphBounds.minY
+                cg.textPosition = CGPoint(x: tx, y: ty)
+                CTLineDraw(line, cg)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            img.addRepresentation(rep)
+        }
+        img.isTemplate = true
+        return img
+    }
+
+    @objc private func standaloneStatusItemClicked(_ sender: NSStatusBarButton) {
+        guard let id = sender.identifier?.rawValue,
+              let module = primaryModules.first(where: { $0.moduleId == id }),
+              isPrimaryModuleEnabled(id) else {
+            return
+        }
+        dismissCoordinatorPopoverImmediately()
+        for mod in primaryModules where mod.hasOwnStatusItem {
+            mod.dismissOwnPopoverImmediately()
+        }
+        if module.isWindowVisible {
+            module.closeWindow()
+        } else {
+            module.showWindow()
         }
     }
 
@@ -334,7 +544,33 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
     private func syncActivationPolicy() {
         let anyVisible = allModules.contains { $0.isWindowVisible }
-        AppActivationHelper.syncPolicy(hasVisibleWindow: anyVisible)
+        if !anyVisible {
+            lastPolicyWasAccessory = true
+            AppActivationHelper.syncPolicy(hasVisibleWindow: false)
+            return
+        }
+        let restoringFromAccessory = lastPolicyWasAccessory || (NSApp.activationPolicy() != .regular)
+        lastPolicyWasAccessory = false
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
+        reapplyConfigAppIcon(afterPolicyRestore: restoringFromAccessory)
+    }
+
+    private func reapplyConfigAppIcon(afterPolicyRestore: Bool) {
+        for utility in utilityModules {
+            if let config = utility as? ConfigModule {
+                config.applyAppIcon()
+                if afterPolicyRestore {
+                    DispatchQueue.main.async {
+                        config.applyAppIcon()
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                        config.applyAppIcon()
+                    }
+                }
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

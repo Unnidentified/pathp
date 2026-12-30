@@ -131,6 +131,11 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         unregisterHotKey()
     }
 
+    func closeWindow() {
+        stopRecordingShortcut(restorePrevious: false)
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
     func windowWillClose(_ notification: Notification) {
         stopRecordingShortcut(restorePrevious: false)
         window?.orderOut(nil)

@@ -183,6 +183,12 @@ final class AdbPushWindowController: NSObject, NSWindowDelegate, AppModule {
         cancelActiveWork()
     }
 
+    func closeWindow() {
+        removeMouseDownMonitor()
+        window?.makeFirstResponder(nil)
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
     func windowWillClose(_ notification: Notification) {
         removeMouseDownMonitor()
         window?.makeFirstResponder(nil)

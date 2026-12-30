@@ -241,6 +241,11 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         disableAndStopExtension(wait: true)
     }
 
+    func closeWindow() {
+        expandedRows.removeAll()
+        window?.orderOut(nil)
+        onWindowStateChanged?()
+    }
     func windowWillClose(_ notification: Notification) {
         expandedRows.removeAll()
         window?.orderOut(nil)
