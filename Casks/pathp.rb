@@ -2,12 +2,12 @@ cask "pathp" do
   version "2.5"
 
   on_arm do
-    sha256 "c80c5060f6e862d9908ffcd25626044d9cc1562232fc91f779b3f7330de304be"
+    sha256 "89459f3ec3b1e8b4e8fbde59188d92030be221f674213864300c39943172f3e9"
 
     url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-arm64.dmg"
   end
   on_intel do
-    sha256 "be5b54865972f9c99993442e295ed6c33efa14ada0890d433508ed998dc3d62f"
+    sha256 "3f3c0bad6b4ae1d28494381bce2f99cc9b458be81475be62cacd7b7863308593"
 
     url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-intel.dmg"
   end
