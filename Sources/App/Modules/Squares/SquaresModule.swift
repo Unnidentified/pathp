@@ -1,10 +1,10 @@
 import Cocoa
 
-private final class PaperFlippedView: NSView {
+private final class SquaresFlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-private final class PaperWindow: NSWindow {
+private final class SquaresWindow: NSWindow {
     var onBeforeMouseDown: ((NSEvent) -> Bool)?
     var onEscapeKey: (() -> Bool)?
 
@@ -19,7 +19,7 @@ private final class PaperWindow: NSWindow {
     }
 }
 
-private final class PaperTileView: NSView {
+private final class SquaresTileView: NSView {
     override var isFlipped: Bool { true }
     static let tileSize: CGFloat = 28
 
@@ -33,7 +33,7 @@ private final class PaperTileView: NSView {
 
     var onTileClick: ((UUID) -> Void)?
 
-    init(entry: PaperEntry, slotNumber: Int) {
+    init(entry: SquaresEntry, slotNumber: Int) {
         self.entryId = entry.id
         self.slotIndex = slotNumber
         super.init(frame: NSRect(x: 0, y: 0, width: Self.tileSize, height: Self.tileSize))
@@ -96,7 +96,7 @@ private final class PaperTileView: NSView {
         return true
     }
 
-    func update(entry: PaperEntry, slotNumber: Int) {
+    func update(entry: SquaresEntry, slotNumber: Int) {
         self.slotIndex = slotNumber
         numberLabel.stringValue = "\(slotNumber)"
         numberLabel.font = .monospacedDigitSystemFont(ofSize: slotNumber >= 100 ? 9.5 : 11, weight: .bold)
@@ -123,7 +123,7 @@ private final class PaperTileView: NSView {
     }
 }
 
-private final class PaperZoomOverlayView: NSView {
+private final class SquaresZoomOverlayView: NSView {
     override var isFlipped: Bool { true }
 
     let entryId: UUID
@@ -131,7 +131,7 @@ private final class PaperZoomOverlayView: NSView {
     private var flashGeneration = 0
 
     private let heroNumberLabel = NSTextField(labelWithString: "")
-    private let detailContainer: PaperFlippedView
+    private let detailContainer: SquaresFlippedView
     private let slotLabel = NSTextField(labelWithString: "")
     private let timeLabel = NSTextField(labelWithString: "")
     private let previewLabel = NSTextField(wrappingLabelWithString: "")
@@ -139,10 +139,10 @@ private final class PaperZoomOverlayView: NSView {
 
     var onCopyClick: ((UUID) -> Void)?
 
-    init(entry: PaperEntry, slotNumber: Int, startFrame: NSRect, targetSize: NSSize) {
+    init(entry: SquaresEntry, slotNumber: Int, startFrame: NSRect, targetSize: NSSize) {
         self.entryId = entry.id
         self.targetSize = targetSize
-        self.detailContainer = PaperFlippedView(frame: NSRect(origin: .zero, size: targetSize))
+        self.detailContainer = SquaresFlippedView(frame: NSRect(origin: .zero, size: targetSize))
         super.init(frame: startFrame)
 
         wantsLayer = true
@@ -222,7 +222,7 @@ private final class PaperZoomOverlayView: NSView {
         _ = event
     }
 
-    func update(entry: PaperEntry, slotNumber: Int) {
+    func update(entry: SquaresEntry, slotNumber: Int) {
         heroNumberLabel.stringValue = "\(slotNumber)"
         heroNumberLabel.font = .monospacedDigitSystemFont(ofSize: slotNumber >= 100 ? 9.5 : 11, weight: .bold)
         slotLabel.stringValue = "#\(slotNumber)"
@@ -281,15 +281,15 @@ private final class PaperZoomOverlayView: NSView {
     }
 }
 
-// Isolated paper module: minimal clipboard history with sunk square grid,
+// Isolated squares module: minimal clipboard history with sunk square grid,
 // zoom-to-fill expansion, configurable retention/copy settings, and 0600 persistence.
-final class PaperModule: NSObject, NSWindowDelegate, AppModule {
-    let moduleId = "paper"
-    let menuTitle = "paper"
+final class SquaresModule: NSObject, NSWindowDelegate, AppModule {
+    let moduleId = "squares"
+    let menuTitle = "squares"
     var onWindowStateChanged: (() -> Void)?
 
-    private let store = PaperStore()
-    private var window: PaperWindow?
+    private let store = SquaresStore()
+    private var window: SquaresWindow?
     private var pollTimer: Timer?
     private var isPollingActive = false
     private var lastObservedChangeCount = NSPasteboard.general.changeCount
@@ -298,9 +298,9 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
     private var headerStatusLabel: NSTextField!
     private var sunkContainer: NSView!
     private var scrollView: NSScrollView!
-    private var documentView: PaperFlippedView!
+    private var documentView: SquaresFlippedView!
     private var emptyLabel: NSTextField!
-    private var zoomedOverlay: PaperZoomOverlayView?
+    private var zoomedOverlay: SquaresZoomOverlayView?
 
     private var retentionPopup: NSPopUpButton!
     private var copyModePopup: NSPopUpButton!
@@ -309,10 +309,15 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
     private var pauseButton: NSButton!
     private var quitButton: NSButton!
 
-    private var tilesById: [UUID: PaperTileView] = [:]
+    private var tilesById: [UUID: SquaresTileView] = [:]
     private var expandedEntryId: UUID?
     private var flashWorkItem: DispatchWorkItem?
     private var zoomGeneration = 0
+
+    override init() {
+        SquaresStore.migrateLegacyUserDefaults()
+        super.init()
+    }
 
     var isWindowVisible: Bool {
         window?.isVisible == true
@@ -430,7 +435,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         ignoredSelfChangeCount = nil
 
         let types = (pb.types ?? []).map { $0.rawValue }
-        guard !PaperStore.shouldIgnorePasteboard(types: types) else {
+        guard !SquaresStore.shouldIgnorePasteboard(types: types) else {
             return false
         }
         guard let text = pb.string(forType: .string) else {
@@ -453,13 +458,13 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         let x = Self.marginX
         let usableWidth = width - x * 2 // 190
 
-        let w = PaperWindow(
+        let w = SquaresWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        w.title = "paper"
+        w.title = "squares"
         w.appearance = NSAppearance(named: .darkAqua)
         w.delegate = self
         w.isReleasedWhenClosed = false
@@ -475,7 +480,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
             return true
         }
 
-        let cv = PaperFlippedView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let cv = SquaresFlippedView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         w.contentView = cv
 
         let status = NSTextField(labelWithString: "")
@@ -510,7 +515,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         sv.drawsBackground = false
         sv.borderType = .noBorder
 
-        let doc = PaperFlippedView(frame: NSRect(x: 0, y: 0, width: Self.innerSize, height: Self.innerSize))
+        let doc = SquaresFlippedView(frame: NSRect(x: 0, y: 0, width: Self.innerSize, height: Self.innerSize))
         sv.documentView = doc
         sunk.addSubview(sv)
         self.scrollView = sv
@@ -538,7 +543,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         let retPop = NSPopUpButton(frame: NSRect(x: controlX, y: 229, width: controlW, height: 20), pullsDown: false)
         retPop.controlSize = .small
         retPop.font = .systemFont(ofSize: 11)
-        for item in PaperRetention.allCases {
+        for item in SquaresRetention.allCases {
             retPop.addItem(withTitle: item.label)
             retPop.lastItem?.representedObject = item.rawValue
         }
@@ -557,9 +562,9 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         copyPop.controlSize = .small
         copyPop.font = .systemFont(ofSize: 11)
         copyPop.addItem(withTitle: "Copy directly")
-        copyPop.lastItem?.representedObject = PaperCopyMode.onFirstClick.rawValue
+        copyPop.lastItem?.representedObject = SquaresCopyMode.onFirstClick.rawValue
         copyPop.addItem(withTitle: "Copy button only")
-        copyPop.lastItem?.representedObject = PaperCopyMode.expandedButtonOnly.rawValue
+        copyPop.lastItem?.representedObject = SquaresCopyMode.expandedButtonOnly.rawValue
         copyPop.target = self
         copyPop.action = #selector(copyModeChanged(_:))
         cv.addSubview(copyPop)
@@ -639,7 +644,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
     private func syncControls() {
         guard window != nil else { return }
         let s = store.settings
-        if let idx = PaperRetention.allCases.firstIndex(of: s.retention) {
+        if let idx = SquaresRetention.allCases.firstIndex(of: s.retention) {
             retentionPopup.selectItem(at: idx)
         }
         expandCheckbox.state = s.expandOnClick ? .on : .off
@@ -695,7 +700,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
                 existing.update(entry: entry, slotNumber: slot)
                 existing.alphaValue = (entry.id == expandedEntryId) ? 0 : 1
             } else {
-                let tile = PaperTileView(entry: entry, slotNumber: slot)
+                let tile = SquaresTileView(entry: entry, slotNumber: slot)
                 tile.onTileClick = { [weak self] id in
                     self?.handleTileClick(entryId: id)
                 }
@@ -711,7 +716,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
     private func layoutTiles() {
         guard documentView != nil else { return }
         let pad: CGFloat = 10
-        let tileSize = PaperTileView.tileSize
+        let tileSize = SquaresTileView.tileSize
         let gap: CGFloat = 7
         let cols = 5
 
@@ -766,7 +771,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
         let startFrame = sunkContainer.convert(tile.bounds, from: tile)
         let targetFrame = scrollView.frame
 
-        let overlay = PaperZoomOverlayView(
+        let overlay = SquaresZoomOverlayView(
             entry: store.entries[index],
             slotNumber: index + 1,
             startFrame: startFrame,
@@ -877,7 +882,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
 
     @objc private func retentionChanged(_ sender: NSPopUpButton) {
         guard let raw = sender.selectedItem?.representedObject as? String,
-              let retention = PaperRetention(rawValue: raw) else { return }
+              let retention = SquaresRetention(rawValue: raw) else { return }
         store.setRetention(retention)
         if let expId = expandedEntryId, !store.entries.contains(where: { $0.id == expId }) {
             unzoom(animated: false)
@@ -888,7 +893,7 @@ final class PaperModule: NSObject, NSWindowDelegate, AppModule {
 
     @objc private func copyModeChanged(_ sender: NSPopUpButton) {
         guard let raw = sender.selectedItem?.representedObject as? String,
-              let mode = PaperCopyMode(rawValue: raw) else { return }
+              let mode = SquaresCopyMode(rawValue: raw) else { return }
         store.setCopyMode(mode)
         syncControls()
     }
