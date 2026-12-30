@@ -47,7 +47,7 @@ cask "pathp" do
   end
 
   name "pathp"
-  desc "Finder context menu (pathcop) with adbpull, adbpush, and arm64 byper"
+  desc "Finder menu, adb transfers, dnsgate, paper, and arm64 byper"
   homepage "https://github.com/Unnidentified/pathp"
 
   depends_on :macos

@@ -2,9 +2,9 @@
 
 This is the technical tour: what the pieces are, how they talk to each other, and why some of the odd-looking choices were made. If you just want to use or install the app, [install.md](install.md) is the page you want. If you are about to change code, read [handoff.md](handoff.md) first for the short rules, then come back here for the detail.
 
-In one sentence: pathp ("path, paste": copy from a place, place in another) is one native macOS app (`com.gefaass.pathp`) with six isolated modules inside it (five on Intel), plus a sandboxed Finder extension (`com.gefaass.pathp.ext`). It is compiled directly with `swiftc`, `clang`, and `go` (for `Vendor/cfwarpd`). There is no Xcode project and there are no third-party runtime package managers.
+In one sentence: pathp ("path, paste": copy from a place, place in another) is one native macOS app (`com.gefaass.pathp`) with seven isolated modules inside it (six on Intel), plus a sandboxed Finder extension (`com.gefaass.pathp.ext`). It is compiled directly with `swiftc`, `clang`, and `go` (for `Vendor/cfwarpd`). There is no Xcode project and there are no third-party runtime package managers.
 
-The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; dnsgate, the Cloudflare WARP MASQUE (`usque`) and encrypted DoH (`NextDNS` / `1.1.1.1`) controller; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.2-rc.3` in pre-releases), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
+The modules are adbpull, the pull-only Android transfer window; adbpush, the push-only Android transfer window; pathcop, the Finder right-click actions; dnsgate, the Cloudflare WARP MASQUE (`usque`) and encrypted DoH (`NextDNS` / `1.1.1.1`) controller; paper, the minimal clipboard history window; byper (Apple Silicon only, pinned from `Unnidentified/byper` `3.3.2`), the battery and charge bypass module with its own menu bar battery pill; and Config, the settings window with the Modules selector, App icon control and Start on login. None reaches into the others.
 
 ## The pieces
 
@@ -12,8 +12,9 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 |---|---|
 | `Sources/App/main.swift` | Starts the app, wires modules into `AppCoordinator`, and handles `--module <id>` / `PATHP_MODULE`. |
 | `Sources/App/Core/AppModule.swift` | The small `AppModule` protocol every module follows, plus a helper for the activation policy. |
-| `Sources/App/Core/AppCoordinator.swift` | Owns module enable state (`module.<id>.enabled`), the menu bar menu (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, separator, `Config`, `Quit all`), the main menu, window policy, and safe quitting. |
-| `Sources/App/Core/StatusMenuPopover.swift` | Borderless non-activating menu panel (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView(.menu)` fallback on macOS 11 to 25) matching `NSMenu` geometry with an invisible 1x1 `NSPopover` anchor for the native selection capsule. |
+| `Sources/App/Core/AppCoordinator.swift` | Owns module enable state (`module.<id>.enabled`), the menu bar menu (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `paper`, separator, `Config`, `Quit all`), the main menu, window policy, and safe quitting. |
+| `Sources/App/Core/StatusMenuPopover.swift` | Borderless non-activating `.darkAqua` neutral frosted menu panel (`NSGlassEffectView` on macOS 26+, `NSVisualEffectView(.menu)` fallback on macOS 11 to 25) with running checkmarks, smooth fade-out dismissal, and a 1x1 `NSPopover` anchor for the native selection capsule. |
+| `Sources/App/Core/WindowPinHelper.swift` | Titlebar stay-on-top pushpin accessory button shared across module windows, persisted per module as `module.<id>.pinned`. |
 | `Sources/App/Shared/Adb/AdbClient.swift` | Finds `adb`, runs it in a cancellable way, detects devices, lists remote files, checks `df -k` free space, checks existing files, and creates remote folders. |
 | `Sources/App/Shared/Adb/CoreLogic.swift` | Pure functions with no side effects: parsing, `df -k` parsing, NTFS/Android scanning, pull planning, overwrite diffing, cancel reporting, comparing manifests, formatting. This is the part the unit tests cover. |
 | `Sources/App/Shared/Adb/RemoteBrowserSheet.swift` | Shared Finder-style Android file browser sheet with Refresh and optional `directoriesOnly` mode. |
@@ -24,17 +25,18 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 | `Sources/App/Modules/AdbPush/AdbPushWindowController.swift` | The push-only adbpush window, overwrite and filename warnings, and `Quit adbpush`. |
 | `Sources/App/Modules/AdbPush/PushEngine.swift` | Push preflight checks (size, device free space, existing overwrites, filename scan), per-file `adb push` with exact cancel state, and reverse SHA-256 verification. |
 | `Sources/App/Modules/Byper/ByperModule.swift` | Isolated `arm64`-only wrapper around `ByperHostController` (with an `x86_64` stub reporting `Apple Silicon only`), standalone coexistence detection, and CLI-only admin setup. |
-| `Sources/App/Modules/DnsGate/` | Isolated `dnsgate` module: compact dark UI (`DnsGateWindowController.swift`), pure config/probe parsing (`DnsGateLogic.swift`), Unix-socket/probe client (`DnsGateProbeService.swift`), and root installer (`dnsgate-daemon-installer.c`). |
+| `Sources/App/Modules/DnsGate/` | Isolated `dnsgate` module: compact `.darkAqua` UI with titlebar progress bar (`DnsGateWindowController.swift`), pure config/probe parsing (`DnsGateLogic.swift`), Unix-socket/probe client (`DnsGateProbeService.swift`), and root installer (`dnsgate-daemon-installer.c`). |
 | `Vendor/cfwarpd/` | Vendored Go `cfwarpd` daemon (`usque` MASQUE `utun` + AdGuard `dnsproxy` DoH) compiled into `Contents/Resources/cfwarpd`. |
-| `Sources/App/Modules/Config/ConfigModule.swift` | The Config window (Modules selector with status notes, App icon: Auto, Dark, Light, plus Start on login), appearance observers, and Dock icon rendering. |
-| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.2-rc.3` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
+| `Sources/App/Modules/Paper/` | Isolated `paper` clipboard history module: compact `.darkAqua` tile-grid window (`PaperModule.swift`) and `0600` JSON store (`PaperStore.swift`). |
+| `Sources/App/Modules/Config/ConfigModule.swift` | The Config window (single-column Modules selector with quick `open` actions and status notes, App icon dropdown: Auto, Dark, Light, plus Start on login), appearance observers, and Dock icon rendering. |
+| `Vendor/byper/` | Pinned upstream snapshot of `Unnidentified/byper` `3.3.2` (`UPSTREAM.json` SHA-256 manifest, `LICENSE`, `THIRD_PARTY.md` FiraCode attribution, CLI/helper C sources, SwiftUI sources, and FiraCode TTFs). Compiled on `arm64` only. |
 | `scripts/sync-byper.sh` | Refreshes `Vendor/byper/` from a pinned upstream `Unnidentified/byper` tag via `git archive` and regenerates `Vendor/byper/UPSTREAM.json`. |
 | `Sources/Ext/FinderSync.swift` | The sandboxed Finder extension that implements the four right-click actions. |
 | `Sources/Ext/main.m` | The extension entry point. It just calls `NSExtensionMain`. |
 | `Resources/AppIcon*.icns` and `Resources/Assets.car` | The dark and light app icons, with a full-bleed Light, Dark and Tintable asset catalog. Dark is the default. See [icons.md](icons.md). |
 | `Resources/MenuBarIcon.png` and `Resources/MenuBarIcon@2x.png` | The native menu bar glyph, a template image derived from the Bauhaus nested-square app icon. |
 | `Resources/ext.entitlements` | The extension sandbox: read-only user-selected files, plus `/` and `/Volumes/` so the menu works on external drives. |
-| `Tests/run-tests.swift` | Standalone offline unit tests for `CoreLogic.swift`, `AdbClient.swift`, and `DnsGateLogic.swift`. |
+| `Tests/run-tests.swift` | Standalone offline unit tests for `CoreLogic.swift`, `AdbClient.swift`, `DnsGateLogic.swift`, and `PaperStore.swift`. |
 | `Casks/pathp.rb`, `Casks/adbpull.rb`, `cask_renames.json` | The embedded Homebrew tap: both casks and the `pathcop` to `pathp` rename mapping, living in this repository. |
 | `scripts/render-cask.sh` | Renders `Casks/pathp.rb` from `sha256sums.txt`, or updates it in place with `--write`. |
 | `scripts/extract-changelog.py` | Lifts one version's section out of `docs/changelog.md` to become the release description. |
@@ -44,7 +46,7 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 
 ## Windows, the menu bar, and quitting
 
-One app process runs all modules, coordinated by `AppCoordinator`. The menu bar item is a native template glyph made from the app icon itself, the Bauhaus nested squares simplified to an 18 point template image with a 2x variant, so macOS tints it correctly in light and dark menu bars. If the bundled glyph ever fails to load, it falls back to the `doc.on.doc` SF Symbol. Its menu is `adbpull`, `adbpush`, `pathcop`, `dnsgate`, a separator, `Config`, and `Quit all`.
+One app process runs all modules, coordinated by `AppCoordinator`. The menu bar item is a native template glyph made from the app icon itself, the Bauhaus nested squares simplified to an 18 point template image with a 2x variant, so macOS tints it correctly in light and dark menu bars. If the bundled glyph ever fails to load, it falls back to the `doc.on.doc` SF Symbol. Its menu is `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `paper`, a separator, `Config`, and `Quit all`, with right-aligned white `checkmark.circle.fill` running indicators next to active modules (`isModuleRunning`).
 
 Opening pathp.app itself, or reopening it with no window visible, shows the Config window, which is the `defaultLaunchModuleId` wired in `main.swift`. Launching as a login item is detected from the open-application Apple event and shows no window at all, just the menu bar item.
 
@@ -55,19 +57,20 @@ The lifecycle rules are simple, and they are what make the two tools feel indepe
 - **Quit pathcop** disables and stops only the Finder extension and hides the pathcop window. adbpull and the app itself keep running. Reopening pathcop from the menu bar re-enables the extension.
 - **Quit adbpull** cancels any active transfer, after asking first if one is running, resets adbpull, and hides only its window. pathcop and the Finder extension are unaffected.
 - When every window is hidden, the app drops to accessory mode: no Dock icon, but the menu bar item and any background work stay alive.
-- **Config** (`Modules`) lets you enable or disable `adbpull`, `adbpush`, `pathcop`, `dnsgate` and `byper` individually, persisted as `module.<id>.enabled` (all default to `true`). `Config` itself is always available. Disabling a module hides it from the menu bar, closes its window, cancels active work after asking, and stops its background activity without erasing its preferences. For `pathcop`, `enabled: false` is written into `prefs.json` and the extension stops watching volumes immediately without restarting Finder.
+- **Config** (`Modules`) shows a single-column list to enable or disable `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `paper` and `byper` individually, persisted as `module.<id>.enabled` (all default to `true`), with a faded grey `open` action beside enabled modules that expose a window (`canOpenFromConfig`). `Config` itself is always available. Disabling a module hides it from the menu bar, closes its window, cancels active work after asking, and stops its background activity without erasing its preferences. For `pathcop`, `enabled: false` is written into `prefs.json` and the extension stops watching volumes immediately without restarting Finder.
+- **Titlebar stay-on-top pin (`WindowPinHelper.swift`):** Every module window (`Config`, `pathcop`, `adbpull`, `adbpush`, `dnsgate`, `paper`) includes a minimal right-aligned titlebar pushpin button aligned with the traffic lights. Clicking it toggles `NSWindow.Level.floating` and persists `module.<id>.pinned` in `UserDefaults`.
 - **byper** (`arm64` only) sets `hasOwnStatusItem = true` and `showInCoordinatorMenu = false`, so it stays out of pathp's dropdown menu and manages its own separate battery pill `NSStatusItem` and `.transient` popover. Disabling `byper` in `Config` (or clicking the power button inside its popover) saves `byp_resume_bypass_on_launch`, runs optional hold release, stops its `caffeinate` child, clears owned `SleepDisabled`, tears down timers/observers/hotkey/`napActivity`, releases `/tmp/byp_gui.<uid>.lock` and `.pid`, and removes only the battery pill while leaving `pathp` and all saved `com.gefaass.byper` preferences intact. `AppCoordinator` remains the sole owner of `NSApp.setActivationPolicy`. On `x86_64`, `ByperModule` compiles as an unsupported stub (`Apple Silicon only`).
 - If standalone `byper.app` is already running, `ByperModule` skips creating a duplicate battery pill and shows `standalone app running` in **Config**. When active, `ByperHostController` holds `/tmp/byp_gui.<uid>.lock` so `byper auto run` sees the hosted session and refuses to race it.
 - **AppIntents** is linked via `-Xlinker -weak_framework -Xlinker AppIntents` on `arm64` so macOS 11 and 12 still launch without `AppIntents.framework`. `build-split.sh` verifies both weak-linking and non-SUID `0755` permissions on every bundle executable.
 - **Quit all**, or `Cmd+Q`, checks whether any module has active work. If a pull or push is running, it asks before cancelling anything. On termination, `byper` runs its full cleanup (stopping `caffeinate`, clearing owned `SleepDisabled`, optional hold release, releasing the GUI lockfile). On an explicit quit, as opposed to logout or reboot, pathcop disables and stops the Finder extension.
 
-One boundary is absolute: all `adb` work runs in the host app, under `Sources/App/Shared/Adb/`, `Sources/App/Modules/AdbPull/` and `Sources/App/Modules/AdbPush/`, `dnsgate` lives under `Sources/App/Modules/DnsGate/` and `Vendor/cfwarpd/`, and all `byper` code stays `arm64`-only under `Vendor/byper/` and `Sources/App/Modules/Byper/`. The sandboxed Finder extension never runs `adb`, `dnsgate` or `byper`.
+One boundary is absolute: all `adb` work runs in the host app, under `Sources/App/Shared/Adb/`, `Sources/App/Modules/AdbPull/` and `Sources/App/Modules/AdbPush/`, `dnsgate` lives under `Sources/App/Modules/DnsGate/` and `Vendor/cfwarpd/`, `paper` lives under `Sources/App/Modules/Paper/`, and all `byper` code stays `arm64`-only under `Vendor/byper/` and `Sources/App/Modules/Byper/`. The sandboxed Finder extension never runs `adb`, `dnsgate`, `paper` or `byper`.
 
 ## Updating vendored byper
 
 Every time `byper` is updated in `pathp`, apply those same changes to the `Unnidentified/byper` repository first (or in lockstep), tag the corresponding release or cumulative `-rc` there, and sync it back instead of leaving `Vendor/byper/` diverged.
 
-To bump the pinned `Unnidentified/byper` release (currently `3.3.2-rc.3`, commit `4ed855a9a8f0`):
+To bump the pinned `Unnidentified/byper` release (currently `3.3.2`, commit `a4a00005e462`):
 
 ```bash
 ./scripts/sync-byper.sh <tag>
@@ -81,9 +84,17 @@ python3 scripts/check-style.py
 
 `dnsgate` controls a local root LaunchDaemon (`com.gefaass.pathp.dnsgate`, running `/usr/local/libexec/pathp-dnsgate` built from `Vendor/cfwarpd/`) over `/var/run/pathp-dnsgate.sock`:
 
-- **One-time install:** On first open (or via **Setup** / **Setup / update daemon...**), `DnsGateProbeService` runs `Contents/Resources/dnsgate-daemon-installer` through `AuthorizationExecuteWithPrivileges` (so Touch ID or admin password approval is attributed to `pathp`), stops Cloudflare's official WARP daemon if active, installs `cfwarpd` plus a SHA-256 stamp, writes `~/.config/cfwarp/config.yml`, and loads the LaunchDaemon.
-- **Tunnel and DNS control:** `cfwarpd` combines an embedded `usque` MASQUE `utun` tunnel and an AdGuard `dnsproxy` local DoH listener (`127.0.0.1:53`). Toggling WARP sends `start` / `stop` / `restart` over the Unix socket; toggling DNS or picking `NextDNS` / `1.1.1.1` sends `dns <nextdns|cloudflare|default>`, and editing the NextDNS profile ID or device label updates `config.yml` and triggers a live reload when `NextDNS` is active.
+- **One-time install:** On first open (or via **Setup** / **Setup / update daemon...**), `DnsGateProbeService` runs `Contents/Resources/dnsgate-daemon-installer` through `AuthorizationExecuteWithPrivileges` (so Touch ID or admin password approval is attributed to `pathp`), stops Cloudflare's official WARP daemon if active, waits for `launchctl bootout` teardown to finish before bootstrapping, installs `cfwarpd` plus a SHA-256 stamp, writes `~/.config/cfwarp/config.yml`, and loads the LaunchDaemon.
+- **Tunnel and DNS control:** `cfwarpd` combines an embedded `usque` MASQUE `utun` tunnel and an AdGuard `dnsproxy` local DoH listener (`127.0.0.1:53`). Toggling WARP sends `start` / `stop` / `restart` over the Unix socket; toggling DNS or picking `NextDNS` / `1.1.1.1` sends `dns <nextdns|cloudflare|default>`, and editing the NextDNS profile ID or device label updates `config.yml` and triggers a live reload when `NextDNS` is active. A titlebar progress bar (`DnsGateTitlebarLoadingController`) animates while daemon toggles or setup operations run, deferring probe UI updates until completion. Clicking **Quit module** stops `cfwarpd` and resets DNS before hiding the window.
 - **Live probing and details:** `DnsGateProbeService` checks Cloudflare trace (`cdn-cgi/trace`), `test.nextdns.io`, DoH filtering, and daemon `stats` on demand (clicking **Probe** shows `Probing...`, `Updated`, or `Failed` before returning to `Probe`) or on the `Auto` timer (`1s`, `2s`, `5s`). Hovering the WARP/DNS dots shows quick tooltips, and **Details** opens a `.darkAqua` sheet with full status, counters, **Open Log**, and **Copy**.
+
+## How paper works
+
+`paper` (`Sources/App/Modules/Paper/`) is a minimal plain-text clipboard history module stored on disk in `~/Library/Application Support/pathp/paper.json` with `0600` atomic permissions:
+
+- **Pasteboard capture:** polls `NSPasteboard.general.changeCount` every `0.5s` while enabled and unpaused, skipping concealed/auto-generated pasteboard items (`org.nspasteboard.ConcealedType`, `org.nspasteboard.AutoGeneratedType`) and file URLs (`public.file-url`, `NSFilenamesPboardType`). Entries are capped at `32,768` characters and deduplicated (re-copied text moves back to slot `#1` with a refreshed timestamp), up to `100` stored entries.
+- **Grid and zoom expansion:** shows numbered white `28x28` tiles inside a `190x190` `#0b0b0c` 5-column sunk square grid (`222x342` window). Clicking a tile copies directly or zooms the tile smoothly to fill the square (`PaperZoomOverlayView`) with its slot number, relative age, preview snippet, and `Copy` button; clicking outside or pressing Escape collapses it back to its tile.
+- **Retention and click controls:** supports `Keep` retention windows (`15 min`, `1 hour`, `6 hours`, `24 hours`, `7 days`, `30 days`, `Always`), `Click` mode (`Copy directly` or `Copy button only`), `Expand square on click` (automatically normalizing `Copy button only` back to `Copy directly` when expand is turned off), `Clear`, `Pause` / `Resume`, and `Quit module`.
 
 ## The adaptive app icon
 
@@ -94,7 +105,7 @@ How the switching works:
 - The Config window's App icon control (Auto, Dark, Light) is stored in `UserDefaults` as `appIconMode`, defaulting to `auto`. Start on login lives in the same window.
 - In Auto, `ConfigModule` watches for appearance changes through `AppleInterfaceThemeChangedNotification`, `AppleIconAppearanceThemeChangedNotification` and KVO on `NSApp.effectiveAppearance`, checking both `AppleInterfaceStyle` and `AppleIconAppearanceTheme`.
 - The active icon is rendered straight into `NSApp.dockTile.contentView`, as well as set as `NSApp.applicationIconImage`. That extra step matters: without it, macOS Dock force-dark-icons mode re-shades the slate `#3D5462` dark icon into near-black. Rendering into the Dock tile preserves the exact slate color.
-- **Window appearances:** `Config`, `pathcop`, and the menu bar menu panel follow system appearance. `adbpull`, `adbpush`, `RemoteBrowserSheet`, and coordinator quit/disable alerts intentionally lock `.darkAqua` to match the dark Android transfer palette and `byper`'s dark glass popover.
+- **Window appearances:** `Config` and `pathcop` follow system appearance. `adbpull`, `adbpush`, `dnsgate` (and its `Details` sheet), `paper`, `RemoteBrowserSheet`, the status menu panel, and coordinator quit/disable alerts intentionally lock `.darkAqua` to match the dark palette and `byper`'s dark glass popover.
 
 ## Settings, and migrating old ones
 
@@ -104,9 +115,15 @@ Ad-hoc signed builds cannot use Apple App Groups, so the app and the Finder exte
 ~/Library/Application Support/pathp/prefs.json
 ```
 
-If that file does not exist yet, both sides fall back to the older locations, `~/Library/Application Support/pathcop/prefs.json` and then `~/Library/Application Support/CopyPath/prefs.json`, so preferences survive the rename to pathp. The extension reads the file fresh on every right-click, which is why toggling a checkbox applies immediately, with no restart and no inter-process messaging.
+Because the Finder extension is sandboxed (`~/Library/Containers/com.gefaass.pathp.ext/Data`), `FinderSync.swift` resolves the real user home via `getpwuid(getuid())` so it reads the host app's `~/Library/Application Support/pathp/prefs.json` directly. If that file does not exist yet, it falls back to the container path, `~/Library/Application Support/pathcop/prefs.json`, and then `~/Library/Application Support/CopyPath/prefs.json`. The extension reads the file fresh on every right-click and listens to `com.gefaass.pathp.prefsChanged` distributed notifications, so toggling a checkbox applies immediately without restarting Finder.
 
-The keys, all defaulting to `true`, are `enabled`, `copyPath`, `copyTree`, `copyContents`, `copyFilename` and `filenameKeepExtension`.
+Each action in the `pathcop` window (`Copy Path`, `Copy Tree`, `Copy Contents`, `Copy Filename`) also has a smooth disclosure arrow revealing per-action sub-options. The JSON keys are:
+
+- `enabled`, `copyPath`, `copyTree`, `copyContents`, `copyFilename` (all default `true`)
+- `pathQuoteSpaces` (`true`) and `pathMultiline` (`false`)
+- `treeIncludeDates` (`true`) and `treeIncludeHidden` (`false`)
+- `contentsMarkdownFences` (`true`) and `contentsIncludeHidden` (`false`)
+- `filenameKeepExtension` (`true`) and `filenameMultiline` (`false`)
 
 adbpull keeps its own preferences in `UserDefaults` under `adbpull.*` keys: `originPath`, `destinationPath`, `preserveTimestamps`, `maintainFolderStructure`, `skipNomedia` and `verifySha256`. On first launch they migrate once from the legacy `com.gefaass.pathcop` domain if needed. adbpush keeps separate preferences under `adbpush.*` keys: `originPath`, `destinationPath`, `maintainFolderStructure` and `verifySha256`.
 
@@ -153,7 +170,7 @@ Mount, unmount and rename events are observed through `NSWorkspace` notification
 
 The file browser sheet has its own Refresh button, which re-queries the device and reloads the listing in place. Because adbpull is pull-only, typing a Mac path in Origin or an Android path in Destination produces a clear status message instead of a confusing `adb` failure.
 
-**Maintain folder-structure**, the checkbox under Preserve timestamps, decides where a copied folder lands. On, the default, keeps the origin folder itself inside the destination, so copying `Music/newones` into `Desktop` produces `Desktop/newones` with its structure intact. Off pulls the folder contents into the destination without nesting, as described below. Single files land directly in the destination either way. The hint text under the options matches the checked state from the start, and the choice is persisted as `adbpull.maintainFolderStructure`.
+**Maintain folder-structure**, the checkbox under Preserve timestamps, decides where a copied folder lands. On, the default, keeps the origin folder itself inside the destination, so copying `Music/newones` into `Desktop` produces `Desktop/newones` with its structure intact. Off pulls the folder contents into the destination without nesting, as described below. Single files land directly in the destination either way, and the choice is persisted as `adbpull.maintainFolderStructure`. Both `adbpull` and `adbpush` keep their layouts compact and suppress initial text-field autofocus on window open.
 
 ### Planning the pull, without nesting
 
