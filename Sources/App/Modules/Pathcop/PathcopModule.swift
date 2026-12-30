@@ -1,5 +1,144 @@
 import Cocoa
 
+private final class PathcopDisclosureButton: NSButton {
+    private let chevronLayer = CAShapeLayer()
+    private(set) var isExpanded = false
+    private var isHovered = false
+    private var hoverTrackingArea: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setup()
+    }
+
+    private func setup() {
+        isBordered = false
+        title = ""
+        setButtonType(.momentaryChange)
+        wantsLayer = true
+        focusRingType = .none
+
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: -1.8, y: 3.6))
+        path.addLine(to: CGPoint(x: 2.0, y: 0.0))
+        path.addLine(to: CGPoint(x: -1.8, y: -3.6))
+
+        chevronLayer.path = path
+        chevronLayer.fillColor = nil
+        chevronLayer.lineWidth = 1.55
+        chevronLayer.lineCap = .round
+        chevronLayer.lineJoin = .round
+        chevronLayer.bounds = CGRect(x: -6, y: -6, width: 12, height: 12)
+        chevronLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        chevronLayer.isGeometryFlipped = true
+        layer?.addSublayer(chevronLayer)
+        updateColors()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Rendered purely via chevronLayer so NSButtonCell never paints over animations.
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        chevronLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        CATransaction.commit()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = hoverTrackingArea {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateColors()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateColors()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        updateColors(pressed: true)
+        super.mouseDown(with: event)
+        updateColors(pressed: false)
+    }
+
+    private func updateColors(pressed: Bool = false) {
+        var resolved: CGColor = NSColor.secondaryLabelColor.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let color = (pressed || isHovered) ? NSColor.labelColor : NSColor.secondaryLabelColor
+            resolved = color.cgColor
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        chevronLayer.strokeColor = resolved
+        CATransaction.commit()
+    }
+
+    func setExpanded(_ expanded: Bool, animated: Bool, duration: TimeInterval = 0.13) {
+        let targetAngle: CGFloat = expanded ? .pi / 2 : 0
+        let changed = (expanded != isExpanded)
+        isExpanded = expanded
+        state = expanded ? .on : .off
+        setAccessibilityValue(expanded ? "expanded" : "collapsed")
+
+        if !animated || !changed {
+            chevronLayer.removeAnimation(forKey: "chevronRotation")
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            chevronLayer.transform = CATransform3DMakeRotation(targetAngle, 0, 0, 1)
+            CATransaction.commit()
+            return
+        }
+
+        let currentAngle: CGFloat
+        if let pres = chevronLayer.presentation(),
+           let zVal = pres.value(forKeyPath: "transform.rotation.z") as? CGFloat {
+            currentAngle = zVal
+        } else {
+            currentAngle = expanded ? 0 : .pi / 2
+        }
+
+        let anim = CABasicAnimation(keyPath: "transform.rotation.z")
+        anim.fromValue = currentAngle
+        anim.toValue = targetAngle
+        anim.duration = duration
+        anim.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+        anim.isRemovedOnCompletion = true
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        chevronLayer.transform = CATransform3DMakeRotation(targetAngle, 0, 0, 1)
+        chevronLayer.add(anim, forKey: "chevronRotation")
+        CATransaction.commit()
+    }
+}
+
 private final class PathcopFlippedView: NSView {
     override var isFlipped: Bool { true }
 }
@@ -58,7 +197,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
     private struct OptionRowUI {
         let key: String
-        let arrowButton: NSButton
+        let arrowButton: PathcopDisclosureButton
         let mainCheckbox: NSButton
         let submenuContainer: NSView
         let subCheckboxes: [NSButton]
@@ -113,7 +252,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
             if wasHidden {
                 expandedRows.removeAll()
                 syncControlsFromPrefs()
-                layoutWindow(animated: false, toggledKey: nil)
+                layoutWindow(animated: false)
             } else {
                 syncControlsFromPrefs()
             }
@@ -201,12 +340,8 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         subItems: [(id: String, title: String)],
         in container: NSView
     ) -> OptionRowUI {
-        let arrow = NSButton(frame: .zero)
-        arrow.bezelStyle = .disclosure
-        arrow.setButtonType(.pushOnPushOff)
-        arrow.title = ""
-        arrow.imagePosition = .imageOnly
-        arrow.state = .off
+        let arrow = PathcopDisclosureButton(frame: .zero)
+        arrow.setExpanded(false, animated: false)
         arrow.identifier = NSUserInterfaceItemIdentifier("arrow.\(key)")
         arrow.target = self
         arrow.action = #selector(disclosureToggled(_:))
@@ -320,7 +455,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
         self.window = w
         syncControlsFromPrefs()
-        layoutWindow(animated: false, toggledKey: nil)
+        layoutWindow(animated: false)
         w.center()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -338,7 +473,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
             default: mainEnabled = true
             }
             row.mainCheckbox.state = mainEnabled ? .on : .off
-            row.arrowButton.state = expandedRows.contains(row.key) ? .on : .off
+            row.arrowButton.setExpanded(expandedRows.contains(row.key), animated: false)
 
             for sub in row.subCheckboxes {
                 let on: Bool
@@ -390,7 +525,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         return (y, arrows, mains, subs, hintFrame, quitFrame)
     }
 
-    private func layoutWindow(animated: Bool, toggledKey: String?) {
+    private func layoutWindow(animated: Bool) {
         guard let w = window else { return }
         let layout = computeLayoutFrames()
         let oldFrame = w.frame
@@ -408,7 +543,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         if !animated || reduceMotion {
             for (idx, row) in optionRows.enumerated() {
                 let expanded = expandedRows.contains(row.key)
-                row.arrowButton.state = expanded ? .on : .off
+                row.arrowButton.setExpanded(expanded, animated: false)
                 row.arrowButton.frame = layout.arrows[idx]
                 row.mainCheckbox.frame = layout.mains[idx]
                 row.submenuContainer.frame = layout.subs[idx]
@@ -423,59 +558,45 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
 
         layoutGeneration += 1
         let gen = layoutGeneration
+        let duration: TimeInterval = 0.13
+        let fadeDuration: TimeInterval = 0.08
+        let curve = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
 
-        let applyGeometry: () -> Void = { [weak self] in
-            guard let self = self else { return }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.17
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                ctx.allowsImplicitAnimation = true
-                for (idx, row) in self.optionRows.enumerated() {
-                    let expanded = self.expandedRows.contains(row.key)
-                    row.arrowButton.state = expanded ? .on : .off
-                    row.arrowButton.animator().frame = layout.arrows[idx]
-                    row.mainCheckbox.animator().frame = layout.mains[idx]
-                    row.submenuContainer.animator().frame = layout.subs[idx]
-                }
-                self.hintLabel.animator().frame = layout.hintFrame
-                self.quitButton.animator().frame = layout.quitFrame
-                w.animator().setFrame(targetWindowFrame, display: true)
-            } completionHandler: { [weak self] in
-                guard let self = self, self.layoutGeneration == gen else { return }
-                for row in self.optionRows where !self.expandedRows.contains(row.key) {
-                    row.submenuContainer.isHidden = true
-                }
+        for row in optionRows {
+            let expanded = expandedRows.contains(row.key)
+            if expanded && row.submenuContainer.isHidden {
+                row.submenuContainer.alphaValue = 0
+                row.submenuContainer.isHidden = false
+            }
+            row.arrowButton.setExpanded(expanded, animated: true, duration: duration)
+        }
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = fadeDuration
+            ctx.timingFunction = curve
+            for row in self.optionRows {
+                let expanded = self.expandedRows.contains(row.key)
+                row.submenuContainer.animator().alphaValue = expanded ? 1 : 0
             }
         }
 
-        if let key = toggledKey, let toggledRow = optionRows.first(where: { $0.key == key }) {
-            let expanding = expandedRows.contains(key)
-            if expanding {
-                toggledRow.submenuContainer.alphaValue = 0
-                toggledRow.submenuContainer.isHidden = false
-                applyGeometry()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
-                    guard let self = self,
-                          self.layoutGeneration == gen,
-                          self.expandedRows.contains(key) else { return }
-                    NSAnimationContext.runAnimationGroup { ctx in
-                        ctx.duration = 0.13
-                        ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                        toggledRow.submenuContainer.animator().alphaValue = 1
-                    }
-                }
-            } else {
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.06
-                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    toggledRow.submenuContainer.animator().alphaValue = 0
-                } completionHandler: { [weak self] in
-                    guard let self = self, self.layoutGeneration == gen else { return }
-                    applyGeometry()
-                }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = curve
+            ctx.allowsImplicitAnimation = true
+            for (idx, row) in self.optionRows.enumerated() {
+                row.arrowButton.animator().frame = layout.arrows[idx]
+                row.mainCheckbox.animator().frame = layout.mains[idx]
+                row.submenuContainer.animator().frame = layout.subs[idx]
             }
-        } else {
-            applyGeometry()
+            self.hintLabel.animator().frame = layout.hintFrame
+            self.quitButton.animator().frame = layout.quitFrame
+            w.animator().setFrame(targetWindowFrame, display: true)
+        } completionHandler: { [weak self] in
+            guard let self = self, self.layoutGeneration == gen else { return }
+            for row in self.optionRows where !self.expandedRows.contains(row.key) {
+                row.submenuContainer.isHidden = true
+            }
         }
     }
 
@@ -488,7 +609,7 @@ final class PathcopModule: NSObject, NSWindowDelegate, AppModule {
         } else {
             expandedRows.insert(key)
         }
-        layoutWindow(animated: true, toggledKey: key)
+        layoutWindow(animated: true)
     }
 
     @objc private func quitPathcopOnly() {
