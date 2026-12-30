@@ -10,6 +10,7 @@ protocol AppModule: AnyObject {
     var hasOwnStatusItem: Bool { get }
     var showInCoordinatorMenu: Bool { get }
     var isSupportedOnCurrentHost: Bool { get }
+    var canOpenFromConfig: Bool { get }
     var statusNote: String? { get }
     var onWindowStateChanged: (() -> Void)? { get set }
     var isModuleRunning: Bool { get }
@@ -29,6 +30,7 @@ extension AppModule {
     var hasOwnStatusItem: Bool { false }
     var showInCoordinatorMenu: Bool { true }
     var isSupportedOnCurrentHost: Bool { true }
+    var canOpenFromConfig: Bool { isSupportedOnCurrentHost }
     var statusNote: String? { nil }
     var isModuleRunning: Bool { isWindowVisible || hasActiveWork }
     func enableModule() {}
@@ -43,19 +45,22 @@ struct ModuleDescriptor {
     let isEnabled: Bool
     let isSupported: Bool
     let statusNote: String?
+    let canOpen: Bool
 
-    init(id: String, title: String, isEnabled: Bool, isSupported: Bool = true, statusNote: String? = nil) {
+    init(id: String, title: String, isEnabled: Bool, isSupported: Bool = true, statusNote: String? = nil, canOpen: Bool? = nil) {
         self.id = id
         self.title = title
         self.isEnabled = isEnabled
         self.isSupported = isSupported
         self.statusNote = statusNote
+        self.canOpen = canOpen ?? (isEnabled && isSupported)
     }
 }
 
 protocol ModuleToggleHost: AnyObject {
     func primaryModuleDescriptors() -> [ModuleDescriptor]
     func setPrimaryModule(_ id: String, enabled: Bool) -> Bool
+    func openPrimaryModule(_ id: String)
 }
 
 protocol ModuleToggleHostAware: AnyObject {

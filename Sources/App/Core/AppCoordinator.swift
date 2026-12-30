@@ -36,7 +36,8 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
                 title: $0.menuTitle,
                 isEnabled: isPrimaryModuleEnabled($0.moduleId),
                 isSupported: $0.isSupportedOnCurrentHost,
-                statusNote: $0.statusNote
+                statusNote: $0.statusNote,
+                canOpen: isPrimaryModuleEnabled($0.moduleId) && $0.isSupportedOnCurrentHost && $0.canOpenFromConfig
             )
         }
     }
@@ -87,6 +88,10 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
             }
         }
         return true
+    }
+
+    func openPrimaryModule(_ id: String) {
+        openModule(id: id)
     }
 
     init(primaryModules: [AppModule], utilityModules: [AppModule], defaultLaunchModuleId: String) {

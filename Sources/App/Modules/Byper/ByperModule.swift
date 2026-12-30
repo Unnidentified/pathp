@@ -21,6 +21,7 @@ final class ByperModule: AppModule, ModuleToggleHostAware {
     var showInCoordinatorMenu: Bool { false }
     var isSupportedOnCurrentHost: Bool { true }
     var isWindowVisible: Bool { false }
+    var canOpenFromConfig: Bool { host?.isRunning == true }
 
     var statusNote: String? {
         if blockedByStandalone || ByperHostController.standaloneAppRunning() {
