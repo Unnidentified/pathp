@@ -964,6 +964,19 @@ func testTextExtLogicAndOCR() {
     }
 }
 
+func testPathcopPrefsDefaults() {
+    let def = PathcopPrefs()
+    expect(def.enabled, "enabled should default true")
+    expect(def.copyPath && def.pathQuoteSpaces && !def.pathMultiline, "Copy Path defaults mismatch")
+    expect(def.copyContents && def.contentsMarkdownFences && !def.contentsIncludeHidden, "Copy Contents defaults mismatch")
+    expect(!def.copyTree && !def.treeIncludeDates && !def.treeIncludeHidden, "Copy Tree defaults mismatch")
+    expect(!def.copyFilename && !def.filenameKeepExtension && !def.filenameMultiline, "Copy Filename defaults mismatch")
+
+    let emptyJSON = "{}".data(using: .utf8)!
+    let decoded = try? JSONDecoder().decode(PathcopPrefs.self, from: emptyJSON)
+    expect(decoded == def, "partial JSON decode should match PathcopPrefs defaults")
+}
+
 @main
 enum TestRunner {
     static func main() {
@@ -984,6 +997,8 @@ enum TestRunner {
         testSquaresStore()
         testPapersStoreAndMarkdown()
         testTextExtLogicAndOCR()
+
+        testPathcopPrefsDefaults()
 
         if failures > 0 {
             fputs("\(failures) test(s) failed.\n", stderr)
