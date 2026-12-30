@@ -8,14 +8,20 @@ From 2.2 onwards, each entry is written in the release description template from
 
 #### app:
 - Renamed `paper` to `squares`, preserving existing clipboard history and settings by migrating `paper.json` and `module.paper.*` preferences automatically ([#190](https://github.com/Unnidentified/pathp/pull/190))
-- Added the `papers` live-Markdown scratchpad module with real-time inline formatting, titlebar `save` (`.md` export) and settings controls, `Hide from screen capture`, and `0600` local auto-save ([#192](https://github.com/Unnidentified/pathp/pull/192))
+- Added the `papers` live-Markdown scratchpad module with real-time inline formatting, titlebar `save` (`.md` export) and animated `15x10.5 pt` settings toggle (`TitlebarRectToggleButton`), `Hide from screen capture`, and `0600` local auto-save ([#192](https://github.com/Unnidentified/pathp/pull/192), [#211](https://github.com/Unnidentified/pathp/pull/211))
 - Added the `textext` screen-to-text OCR module with a configurable global hotkey (default `Shift+Cmd+2`), interactive region capture, automatic `Vision` OCR clipboard copy, and extracted text preview ([#194](https://github.com/Unnidentified/pathp/pull/194))
 - Updated `dnsgate` to remember active WARP and DNS toggles across `Quit module` and `Quit all` relaunches (without autostarting when nothing was active) and fixed `NSSwitch` sync on WARP/DNS toggles ([#196](https://github.com/Unnidentified/pathp/pull/196))
 - Updated `pathcop` fresh-install defaults so only `Copy Path` (`Quote paths with spaces`) and `Copy Contents` (`Wrap in Markdown fences`) start enabled ([#198](https://github.com/Unnidentified/pathp/pull/198))
 - Made `Light` the default app icon and fixed the bug where closing all windows and hiding the Dock icon reverted a chosen icon back to Dark ([#200](https://github.com/Unnidentified/pathp/pull/200))
-- Reworked `Config` into a 2-column module grid with `open`/`close` and `hide`/`show` controls (excluding `byper`), added click-hold-drag row reordering inside the `pathp` menu bar popover, and added a titlebar **Menubar icons** configurator for standalone `#1`/`#2`/`#3` module icons in sequential or custom numbering mode ([#200](https://github.com/Unnidentified/pathp/pull/200), [#202](https://github.com/Unnidentified/pathp/pull/202))
+- Updated `Config` to a narrow single-column module list with `open`/`close` and `hide`/`show` controls (excluding `byper`), stacked `App icon` and `Start on login` controls, click-hold-drag row reordering inside the `pathp` menu bar popover, a sharp `15x10.5 pt` titlebar toggle button aligned with the pin icon (animating press separation and smooth release settle), and a simplified **Menubar icons** configurator with stacked numbering dropdown, interactive `#` square toggle slots (`Off` / `#1`..`#9` menu in custom mode), and row reorder arrows ([#200](https://github.com/Unnidentified/pathp/pull/200), [#202](https://github.com/Unnidentified/pathp/pull/202), [#207](https://github.com/Unnidentified/pathp/pull/207), [#208](https://github.com/Unnidentified/pathp/pull/208))
+- Assigned explicit `autosaveName` identifiers (`com.gefaass.pathp.main` and `com.gefaass.pathp.badge.<idx>`) to coordinator and standalone `NSStatusItem`s and cleared legacy `Item-*` visibility keys so the main `pathp` menu bar icon stays visible reliably ([#213](https://github.com/Unnidentified/pathp/pull/213))
 
 #### repo:
+* docs: update config layout and 2.6-rc1 changelog by @Unnidentified in [#209](https://github.com/Unnidentified/pathp/pull/209)
+* fix: prevent main pathp menu icon from disappearing by @Unnidentified in [#213](https://github.com/Unnidentified/pathp/pull/213)
+* feat: share animated titlebar rectangle button with papers by @Unnidentified in [#211](https://github.com/Unnidentified/pathp/pull/211)
+* feat: restore narrow config layout and simplify menubar icons view by @Unnidentified in [#208](https://github.com/Unnidentified/pathp/pull/208)
+* fix: match config titlebar button height and press animation by @Unnidentified in [#207](https://github.com/Unnidentified/pathp/pull/207)
 * docs: sync documentation and add 2.6-rc1 changelog by @Unnidentified in [#204](https://github.com/Unnidentified/pathp/pull/204)
 * fix: keep standalone menubar icon slots stable on toggle by @Unnidentified in [#202](https://github.com/Unnidentified/pathp/pull/202)
 * feat: update config grid, popover order, and menubar icons by @Unnidentified in [#200](https://github.com/Unnidentified/pathp/pull/200)
