@@ -8,6 +8,7 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
     private var statusMenuPopover: StatusMenuPopover?
     private var appMainMenu: NSMenu?
     private var standaloneStatusItems: [(moduleId: String, number: Int, item: NSStatusItem)] = []
+    private var standaloneItemPool: [NSStatusItem] = []
     private var appActivationObservers: [NSObjectProtocol] = []
     private var lastPolicyWasAccessory = false
     private var isShuttingDown = false
@@ -371,47 +372,54 @@ final class AppCoordinator: NSObject, NSApplicationDelegate, ModuleToggleHost {
 
         let byId = Dictionary(uniqueKeysWithValues: primaryModules.map { ($0.moduleId, $0) })
 
-        // Reuse existing status items in place so reordering or renumbering never
-        // causes macOS to jump items between pathp and sibling status items.
-        var items: [NSStatusItem] = standaloneStatusItems.map { $0.item }
-        if items.count > badges.count {
-            let excess = items.count - badges.count
-            for i in 0..<excess {
-                NSStatusBar.system.removeStatusItem(items[i])
-            }
-            items.removeFirst(excess)
-        } else if items.count < badges.count {
-            let needed = badges.count - items.count
+        // Reuse pooled status items via isVisible instead of removeStatusItem so
+        // toggling #N icons off and back on keeps their menu bar positions intact.
+        if standaloneItemPool.count < badges.count {
+            let needed = badges.count - standaloneItemPool.count
             var added: [NSStatusItem] = []
             for _ in 0..<needed {
                 added.append(NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength))
             }
             // NSStatusBar inserts newly created items to the left of existing ones.
-            items = added.reversed() + items
+            standaloneItemPool = added.reversed() + standaloneItemPool
         }
 
-        // Keep slots ordered left-to-right when window positions are available.
-        let allHaveFrames = items.allSatisfy { ($0.button?.window?.frame.minX ?? 0) > 0 }
-        if allHaveFrames && items.count > 1 {
-            items.sort {
-                ($0.button?.window?.frame.minX ?? 0) < ($1.button?.window?.frame.minX ?? 0)
-            }
-        }
+        // Keep currently-visible items sorted left-to-right by their actual window X
+        // while keeping hidden pool slots in their relative trailing order.
+        let visiblePositioned = standaloneItemPool
+            .filter { $0.isVisible && ($0.button?.window?.frame.minX ?? 0) > 0 }
+            .sorted { ($0.button?.window?.frame.minX ?? 0) < ($1.button?.window?.frame.minX ?? 0) }
+        let visibleSet = Set(visiblePositioned.map { ObjectIdentifier($0) })
+        let remaining = standaloneItemPool.filter { !visibleSet.contains(ObjectIdentifier($0)) }
+        let orderedPool = visiblePositioned + remaining
+        standaloneItemPool = orderedPool
 
         var updated: [(moduleId: String, number: Int, item: NSStatusItem)] = []
-        for (idx, badge) in badges.enumerated() {
-            let item = items[idx]
-            if let btn = item.button {
-                let modTitle = byId[badge.moduleId]?.menuTitle ?? badge.moduleId
-                btn.image = makeStandaloneStatusImage(number: badge.number)
-                btn.image?.isTemplate = true
-                btn.identifier = NSUserInterfaceItemIdentifier(badge.moduleId)
-                btn.toolTip = "\(modTitle) (\(badge.label))"
-                btn.setAccessibilityLabel("\(modTitle) \(badge.label)")
-                btn.target = self
-                btn.action = #selector(standaloneStatusItemClicked(_:))
+        for (idx, item) in orderedPool.enumerated() {
+            if idx < badges.count {
+                let badge = badges[idx]
+                item.isVisible = true
+                if let btn = item.button {
+                    let modTitle = byId[badge.moduleId]?.menuTitle ?? badge.moduleId
+                    btn.image = makeStandaloneStatusImage(number: badge.number)
+                    btn.image?.isTemplate = true
+                    btn.identifier = NSUserInterfaceItemIdentifier(badge.moduleId)
+                    btn.toolTip = "\(modTitle) (\(badge.label))"
+                    btn.setAccessibilityLabel("\(modTitle) \(badge.label)")
+                    btn.target = self
+                    btn.action = #selector(standaloneStatusItemClicked(_:))
+                }
+                updated.append((moduleId: badge.moduleId, number: badge.number, item: item))
+            } else {
+                item.isVisible = false
+                if let btn = item.button {
+                    btn.image = nil
+                    btn.identifier = nil
+                    btn.toolTip = nil
+                    btn.target = nil
+                    btn.action = nil
+                }
             }
-            updated.append((moduleId: badge.moduleId, number: badge.number, item: item))
         }
         standaloneStatusItems = updated
     }
