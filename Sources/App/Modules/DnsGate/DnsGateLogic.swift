@@ -196,6 +196,30 @@ struct DnsGateSample {
     }
 }
 
+struct DnsGateRememberedState: Equatable {
+    var warpOn: Bool
+    var dnsMode: NextDnsProbeMode
+    var stoppedByModuleQuit: Bool
+    var restoreOnLaunch: Bool
+
+    var hasActiveTargets: Bool {
+        warpOn || dnsMode != .systemDefault
+    }
+
+    func effectiveRestoreTargets(profileId: String) -> (warpOn: Bool, dnsMode: NextDnsProbeMode) {
+        let safeDns = DnsGateLogic.effectiveDnsMode(requested: dnsMode, profileId: profileId)
+        return (warpOn, safeDns)
+    }
+
+    func preparedForAppTermination(isDaemonActive: Bool) -> DnsGateRememberedState {
+        var next = self
+        // Restore on next pathp launch only if dnsgate had active toggles at quit time
+        // (and had not already been stopped by Quit module / Config disable).
+        next.restoreOnLaunch = !stoppedByModuleQuit && (isDaemonActive || hasActiveTargets)
+        return next
+    }
+}
+
 enum DnsGateLogic {
     static let timingMarker = "__PATHP_TIMING__"
     static let daemonLabel = "com.gefaass.pathp.dnsgate"
@@ -704,5 +728,35 @@ enum DnsGateLogic {
             return String(format: "%.1f ms", ms)
         }
         return "\(Int(ms.rounded())) ms"
+    }
+
+    static let rememberedWarpOnKey = "dnsgate.rememberedWarpOn"
+    static let rememberedDnsModeKey = "dnsgate.rememberedDnsMode"
+    static let stoppedByModuleQuitKey = "dnsgate.stoppedByModuleQuit"
+    static let restoreOnLaunchKey = "dnsgate.restoreOnLaunch"
+
+    static func loadRememberedState(defaults: UserDefaults = .standard) -> DnsGateRememberedState {
+        let warpOn = defaults.bool(forKey: rememberedWarpOnKey)
+        let rawDns = defaults.string(forKey: rememberedDnsModeKey) ?? NextDnsProbeMode.systemDefault.rawValue
+        let dnsMode = NextDnsProbeMode(rawValue: rawDns) ?? .systemDefault
+        let stoppedByModuleQuit = defaults.bool(forKey: stoppedByModuleQuitKey)
+        let restoreOnLaunch = defaults.bool(forKey: restoreOnLaunchKey)
+        return DnsGateRememberedState(
+            warpOn: warpOn,
+            dnsMode: dnsMode,
+            stoppedByModuleQuit: stoppedByModuleQuit,
+            restoreOnLaunch: restoreOnLaunch
+        )
+    }
+
+    static func saveRememberedState(_ state: DnsGateRememberedState, defaults: UserDefaults = .standard) {
+        defaults.set(state.warpOn, forKey: rememberedWarpOnKey)
+        defaults.set(state.dnsMode.rawValue, forKey: rememberedDnsModeKey)
+        defaults.set(state.stoppedByModuleQuit, forKey: stoppedByModuleQuitKey)
+        defaults.set(state.restoreOnLaunch, forKey: restoreOnLaunchKey)
+    }
+
+    static func hasPersistedRememberedTargets(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: rememberedWarpOnKey) != nil || defaults.object(forKey: rememberedDnsModeKey) != nil
     }
 }

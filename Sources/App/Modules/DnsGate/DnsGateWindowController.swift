@@ -189,6 +189,8 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     private var pendingReprobe = false
     private var isRunningAction = false
     private var isEngineLoading = false
+    private var isRestoringState = false
+    private var isTearingDown = false
     private var loadingGeneration: UInt64 = 0
     private var hasPromptedDaemonSetup = false
     private var isPresentingSetupSheet = false
@@ -224,6 +226,59 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         }
     }
 
+    private func syncRememberedStateFromLiveStatusIfAppropriate(_ status: CfWarpDaemonStatus?) {
+        guard let st = status, !isRunningAction, !isRestoringState, !isTearingDown else { return }
+        var remembered = DnsGateLogic.loadRememberedState()
+        guard !remembered.stoppedByModuleQuit else { return }
+        let liveDns = NextDnsProbeMode(rawValue: st.dnsMode) ?? .systemDefault
+        if !DnsGateLogic.hasPersistedRememberedTargets() || remembered.warpOn != st.tunnelOn || remembered.dnsMode != liveDns {
+            remembered.warpOn = st.tunnelOn
+            remembered.dnsMode = liveDns
+            DnsGateLogic.saveRememberedState(remembered)
+        }
+    }
+
+    private func applyDaemonStatusImmediately(_ st: CfWarpDaemonStatus) {
+        let active = Self.isDaemonRoutingActive(st)
+        if active != isDaemonActive {
+            isDaemonActive = active
+            onWindowStateChanged?()
+        }
+
+        let iface = st.tunIface ?? ""
+        warpToggle?.state = st.tunnelOn ? .on : .off
+        if st.tunnelOn {
+            daemonActionPopup?.item(at: 0)?.title = iface.isEmpty ? "MASQUE (connecting...)" : "MASQUE (\(iface))"
+            warpDot?.layer?.backgroundColor = (iface.isEmpty ? NSColor.systemYellow : NSColor.systemGreen).cgColor
+        } else {
+            daemonActionPopup?.item(at: 0)?.title = "MASQUE (off)"
+            warpDot?.layer?.backgroundColor = NSColor.systemGray.cgColor
+        }
+        daemonActionPopup?.selectItem(at: 0)
+
+        if let liveMode = NextDnsProbeMode(rawValue: st.dnsMode) {
+            switch liveMode {
+            case .nextdns:
+                UserDefaults.standard.set(NextDnsProbeMode.nextdns.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+                UserDefaults.standard.set(NextDnsProbeMode.nextdns.rawValue, forKey: DnsGatePrefKey.probeMode)
+                dnsUpstreamPopup?.selectItem(at: 0)
+                dnsUpstreamPopup?.isEnabled = true
+                nextDnsToggle?.state = .on
+            case .cloudflare:
+                UserDefaults.standard.set(NextDnsProbeMode.cloudflare.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+                UserDefaults.standard.set(NextDnsProbeMode.cloudflare.rawValue, forKey: DnsGatePrefKey.probeMode)
+                dnsUpstreamPopup?.selectItem(at: 1)
+                dnsUpstreamPopup?.isEnabled = true
+                nextDnsToggle?.state = .on
+            case .systemDefault:
+                UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
+                dnsUpstreamPopup?.selectItem(at: currentSelectedUpstream == .cloudflare ? 1 : 0)
+                dnsUpstreamPopup?.isEnabled = false
+                nextDnsToggle?.state = .off
+            }
+        }
+    }
+
     func start() {
         UserDefaults.standard.register(defaults: [
             DnsGatePrefKey.profileId: "",
@@ -233,11 +288,41 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             DnsGatePrefKey.autoPoll: true,
             DnsGatePrefKey.pollIntervalSec: 2
         ])
-        refreshDaemonRunningState()
+
+        var remembered = DnsGateLogic.loadRememberedState()
+        if remembered.restoreOnLaunch {
+            remembered.restoreOnLaunch = false
+            remembered.stoppedByModuleQuit = false
+            DnsGateLogic.saveRememberedState(remembered)
+            if remembered.hasActiveTargets {
+                restoreRememberedState()
+                return
+            }
+        }
+
+        service.fetchDaemonStatus { [weak self] status in
+            guard let self = self else { return }
+            let active = Self.isDaemonRoutingActive(status)
+            if active != self.isDaemonActive {
+                self.isDaemonActive = active
+                self.onWindowStateChanged?()
+            }
+            if !DnsGateLogic.hasPersistedRememberedTargets() {
+                self.syncRememberedStateFromLiveStatusIfAppropriate(status)
+            }
+        }
     }
 
     func showWindow() {
         NSApp.setActivationPolicy(.regular)
+        var remembered = DnsGateLogic.loadRememberedState()
+        let shouldRestore = (remembered.stoppedByModuleQuit || remembered.restoreOnLaunch) && remembered.hasActiveTargets
+        if remembered.stoppedByModuleQuit || remembered.restoreOnLaunch {
+            remembered.stoppedByModuleQuit = false
+            remembered.restoreOnLaunch = false
+            DnsGateLogic.saveRememberedState(remembered)
+        }
+
         if let existing = window {
             WindowPinHelper.sync(window: existing, moduleId: moduleId)
             suppressInitialAutofocus = true
@@ -253,7 +338,14 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             syncConfiguredNextDnsFromDisk()
             checkDaemonOnOpenIfNeeded()
             syncPollTimer()
-            triggerProbe()
+            if shouldRestore {
+                restoreRememberedState()
+            } else if isRestoringState {
+                applyOptimisticRestoreStateToWindow(remembered)
+                beginEngineLoading()
+            } else {
+                triggerProbe()
+            }
             onWindowStateChanged?()
             return
         }
@@ -263,29 +355,145 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         syncConfiguredNextDnsFromDisk()
         checkDaemonOnOpenIfNeeded()
         syncPollTimer()
-        triggerProbe()
+        if shouldRestore {
+            restoreRememberedState()
+        } else if isRestoringState {
+            applyOptimisticRestoreStateToWindow(remembered)
+            beginEngineLoading()
+        } else {
+            triggerProbe()
+        }
         onWindowStateChanged?()
     }
 
     func enableModule() {
-        refreshDaemonRunningState()
+        var remembered = DnsGateLogic.loadRememberedState()
+        let shouldRestore = (remembered.stoppedByModuleQuit || remembered.restoreOnLaunch) && remembered.hasActiveTargets
+        if remembered.stoppedByModuleQuit || remembered.restoreOnLaunch {
+            remembered.stoppedByModuleQuit = false
+            remembered.restoreOnLaunch = false
+            DnsGateLogic.saveRememberedState(remembered)
+        }
+        if shouldRestore {
+            restoreRememberedState()
+        } else {
+            refreshDaemonRunningState()
+        }
     }
 
     func disableModule() {
         stopDaemonAndHideWindow()
     }
 
+    private func applyOptimisticRestoreStateToWindow(_ remembered: DnsGateRememberedState) {
+        let targets = remembered.effectiveRestoreTargets(profileId: currentProfileId)
+        warpToggle?.state = targets.warpOn ? .on : .off
+        if targets.dnsMode != .systemDefault {
+            UserDefaults.standard.set(targets.dnsMode.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
+            UserDefaults.standard.set(targets.dnsMode.rawValue, forKey: DnsGatePrefKey.probeMode)
+            dnsUpstreamPopup?.selectItem(at: targets.dnsMode == .cloudflare ? 1 : 0)
+            dnsUpstreamPopup?.isEnabled = true
+            nextDnsToggle?.state = .on
+        } else {
+            UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
+            dnsUpstreamPopup?.selectItem(at: currentSelectedUpstream == .cloudflare ? 1 : 0)
+            dnsUpstreamPopup?.isEnabled = false
+            nextDnsToggle?.state = .off
+        }
+    }
+
+    private func restoreRememberedState() {
+        guard !isRestoringState else { return }
+        var remembered = DnsGateLogic.loadRememberedState()
+        let targets = remembered.effectiveRestoreTargets(profileId: currentProfileId)
+        if targets.dnsMode != remembered.dnsMode {
+            remembered.dnsMode = targets.dnsMode
+            DnsGateLogic.saveRememberedState(remembered)
+        }
+        guard targets.warpOn || targets.dnsMode != .systemDefault else {
+            refreshDaemonRunningState()
+            return
+        }
+
+        isRestoringState = true
+        isTearingDown = false
+        isRunningAction = true
+        applyOptimisticRestoreStateToWindow(remembered)
+        if isWindowVisible {
+            beginEngineLoading()
+        } else {
+            loadingGeneration &+= 1
+        }
+        let gen = loadingGeneration
+
+        service.restoreDaemonState(warpOn: targets.warpOn, dnsMode: targets.dnsMode) { [weak self] result in
+            guard let self = self else { return }
+            self.isRestoringState = false
+            self.isRunningAction = false
+            switch result {
+            case .success(let status):
+                if let st = status {
+                    if self.isWindowVisible {
+                        self.applyDaemonStatusImmediately(st)
+                    } else {
+                        let active = Self.isDaemonRoutingActive(st)
+                        if active != self.isDaemonActive {
+                            self.isDaemonActive = active
+                            self.onWindowStateChanged?()
+                        }
+                    }
+                }
+                if self.loadingGeneration == gen {
+                    if self.isWindowVisible {
+                        self.setControlsEnabled(true)
+                        self.finishEngineLoadingWithProbe(generation: gen, probeMode: targets.dnsMode)
+                    } else {
+                        self.isEngineLoading = false
+                        self.loadingBarController?.cancelImmediate()
+                        self.setControlsEnabled(true)
+                    }
+                }
+            case .failure(let err):
+                if self.loadingGeneration == gen {
+                    if self.isWindowVisible {
+                        self.setControlsEnabled(true)
+                        self.finishEngineLoadingWithProbe(generation: gen, probeMode: targets.dnsMode) { [weak self] in
+                            self?.presentActionError(title: "Restore Failed", message: err.localizedDescription)
+                        }
+                    } else {
+                        self.isEngineLoading = false
+                        self.loadingBarController?.cancelImmediate()
+                        self.setControlsEnabled(true)
+                    }
+                }
+            }
+        }
+    }
+
     private func stopDaemonAndHideWindow() {
         stopPollingAndCancel()
+        isTearingDown = true
+        isRestoringState = false
+
+        var remembered = DnsGateLogic.loadRememberedState()
+        if !remembered.stoppedByModuleQuit && !DnsGateLogic.hasPersistedRememberedTargets(),
+           let st = latestSample?.daemonStatus {
+            remembered.warpOn = st.tunnelOn
+            remembered.dnsMode = NextDnsProbeMode(rawValue: st.dnsMode) ?? .systemDefault
+        }
+        remembered.stoppedByModuleQuit = true
+        remembered.restoreOnLaunch = false
+        DnsGateLogic.saveRememberedState(remembered)
+
         isDaemonActive = false
         warpToggle?.state = .off
         nextDnsToggle?.state = .off
         dnsUpstreamPopup?.isEnabled = false
-        UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
         window?.orderOut(nil)
         onWindowStateChanged?()
         service.stopTunnelAndResetDns { [weak self] status in
             guard let self = self else { return }
+            self.isTearingDown = false
             let stillActive = Self.isDaemonRoutingActive(status)
             if stillActive != self.isDaemonActive {
                 self.isDaemonActive = stillActive
@@ -295,8 +503,21 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     }
 
     func stopForAppTermination(isSystemShutdown: Bool) {
-        _ = isSystemShutdown
         stopPollingAndCancel()
+        isTearingDown = true
+
+        var remembered = DnsGateLogic.loadRememberedState()
+        if !remembered.stoppedByModuleQuit, let st = latestSample?.daemonStatus {
+            remembered.warpOn = st.tunnelOn
+            remembered.dnsMode = NextDnsProbeMode(rawValue: st.dnsMode) ?? .systemDefault
+        }
+        remembered = remembered.preparedForAppTermination(isDaemonActive: isDaemonActive || isRestoringState)
+        DnsGateLogic.saveRememberedState(remembered)
+        UserDefaults.standard.synchronize()
+
+        if !isSystemShutdown {
+            service.stopTunnelAndResetDnsSync(timeoutSec: 4)
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -795,6 +1016,35 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         }
     }
 
+
+    private func finishEngineLoadingWithProbe(
+        generation gen: UInt64,
+        probeMode: NextDnsProbeMode? = nil,
+        afterUISettled: (() -> Void)? = nil
+    ) {
+        let pid = currentProfileId
+        let dev = currentDeviceName
+        let mode = probeMode ?? currentProbeMode
+        let settleTracker = ProcessTracker()
+
+        service.runSample(profileId: pid, deviceName: dev, probeMode: mode, tracker: settleTracker) { [weak self] sample in
+            guard let self = self, self.loadingGeneration == gen else { return }
+            let finish = { [weak self] in
+                guard let self = self, self.loadingGeneration == gen else { return }
+                self.isEngineLoading = false
+                self.latestSample = sample
+                self.applySampleToUI(sample)
+                afterUISettled?()
+                self.syncPollTimer()
+            }
+            if let bar = self.loadingBarController {
+                bar.completeAndHide(completion: finish)
+            } else {
+                finish()
+            }
+        }
+    }
+
     private func runDaemonInstallFlow(stopOfficialWarp: Bool) {
         guard !isRunningAction else { return }
         _ = commitProfileId(triggerNewProbe: false)
@@ -863,7 +1113,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             probeNowButton?.title = "Probe"
             return
         }
-        if isEngineLoading {
+        if isEngineLoading || isRunningAction || isRestoringState {
             return
         }
         if isProbing {
@@ -874,13 +1124,14 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         pendingReprobe = false
         tracker.reset()
 
+        let gen = loadingGeneration
         let pid = currentProfileId
         let dev = currentDeviceName
         let mode = currentProbeMode
         service.runSample(profileId: pid, deviceName: dev, probeMode: mode, tracker: tracker) { [weak self] sample in
             guard let self = self else { return }
             self.isProbing = false
-            if self.isEngineLoading {
+            if self.loadingGeneration != gen || self.isEngineLoading || self.isRunningAction || self.isRestoringState {
                 return
             }
             self.latestSample = sample
@@ -931,18 +1182,18 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         warpDot?.layer?.backgroundColor = warpColor.cgColor
 
         if s.daemonInstallState == .needsInstall {
-            if !isRunningAction {
+            if !isRunningAction && !isRestoringState {
                 warpToggle?.state = .off
             }
             daemonActionPopup?.item(at: 0)?.title = "Daemon missing"
         } else if s.daemonInstallState == .stopped {
-            if !isRunningAction {
+            if !isRunningAction && !isRestoringState {
                 warpToggle?.state = .off
             }
             daemonActionPopup?.item(at: 0)?.title = "Daemon stopped"
         } else {
             let tunnelOn = s.daemonStatus?.tunnelOn ?? false
-            if !isRunningAction {
+            if !isRunningAction && !isRestoringState {
                 warpToggle?.state = tunnelOn ? .on : .off
             }
             if tunnelOn {
@@ -957,7 +1208,7 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         // Sync DNS dropdown and master toggle to live daemon dns_mode when available
         if let dnsModeRaw = s.daemonStatus?.dnsMode,
            let liveMode = NextDnsProbeMode(rawValue: dnsModeRaw),
-           !isRunningAction {
+           !isRunningAction && !isRestoringState {
             switch liveMode {
             case .nextdns:
                 UserDefaults.standard.set(NextDnsProbeMode.nextdns.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
@@ -977,12 +1228,14 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
                 dnsUpstreamPopup?.isEnabled = false
                 nextDnsToggle?.state = .off
             }
-        } else if !isRunningAction {
+        } else if !isRunningAction && !isRestoringState {
             let encryptedOn = (currentProbeMode != .systemDefault)
             dnsUpstreamPopup?.selectItem(at: currentSelectedUpstream == .cloudflare ? 1 : 0)
             dnsUpstreamPopup?.isEnabled = encryptedOn
             nextDnsToggle?.state = encryptedOn ? .on : .off
         }
+
+        syncRememberedStateFromLiveStatusIfAppropriate(s.daemonStatus)
 
         // DNS dot
         let dnsColor: NSColor
@@ -1091,19 +1344,23 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
 
         if clean.isEmpty && currentProbeMode == .nextdns {
             UserDefaults.standard.set(NextDnsProbeMode.systemDefault.rawValue, forKey: DnsGatePrefKey.probeMode)
+            var remembered = DnsGateLogic.loadRememberedState()
+            if remembered.dnsMode == .nextdns {
+                remembered.dnsMode = .systemDefault
+                DnsGateLogic.saveRememberedState(remembered)
+            }
             nextDnsToggle?.state = .off
             dnsUpstreamPopup?.isEnabled = false
         }
 
         if previous != clean || triggerNewProbe {
-            let daemonActive = (latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate)
+            let daemonInstalled = FileManager.default.fileExists(atPath: DnsGateLogic.daemonPlistPath)
             let configExists = FileManager.default.fileExists(atPath: DnsGateProbeService.configFileURL().path)
-            if daemonActive || configExists {
-                let reload = (latestSample?.daemonStatus?.dnsMode == NextDnsProbeMode.nextdns.rawValue)
+            if daemonInstalled || configExists {
                 service.updateNextDnsConfig(
                     profileId: clean,
                     deviceName: currentDeviceName,
-                    reloadIfActive: reload
+                    reloadIfActive: true
                 ) { [weak self] result in
                     if case .failure(let err) = result {
                         self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
@@ -1130,14 +1387,13 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
         UserDefaults.standard.set(clean, forKey: DnsGatePrefKey.deviceName)
 
         if previous != clean || triggerNewProbe {
-            let daemonActive = (latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate)
+            let daemonInstalled = FileManager.default.fileExists(atPath: DnsGateLogic.daemonPlistPath)
             let configExists = FileManager.default.fileExists(atPath: DnsGateProbeService.configFileURL().path)
-            if daemonActive || configExists {
-                let reload = (latestSample?.daemonStatus?.dnsMode == NextDnsProbeMode.nextdns.rawValue)
+            if daemonInstalled || configExists {
                 service.updateNextDnsConfig(
                     profileId: currentProfileId,
                     deviceName: clean,
-                    reloadIfActive: reload
+                    reloadIfActive: true
                 ) { [weak self] result in
                     if case .failure(let err) = result {
                         self?.presentActionError(title: "NextDNS Config Error", message: err.localizedDescription)
@@ -1266,35 +1522,57 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     }
 
     @objc private func warpToggleChanged(_ sender: NSSwitch) {
-        guard !isRunningAction else { return }
+        let turnOn = (sender.state == .on)
+        guard !isRunningAction else {
+            sender.state = turnOn ? .off : .on
+            return
+        }
+
         if latestSample?.daemonInstallState == .needsInstall || latestSample?.daemonInstallState == .stopped {
             sender.state = .off
             setupDaemonClicked()
             return
         }
-        let turnOn = (sender.state == .on)
-        // Keep switch in its previous state until the loading bar completes.
-        sender.state = turnOn ? .off : .on
-        let cmd = turnOn ? "start" : "stop"
+
         isRunningAction = true
         beginEngineLoading()
+        let gen = loadingGeneration
 
-        service.runDaemonCommand(cmd: cmd) { [weak self] result in
-            guard let self = self else { return }
-            switch result {
+        service.applyWarpToggle(turnOn: turnOn) { [weak self] outcome in
+            guard let self = self, self.loadingGeneration == gen else { return }
+            switch outcome {
+            case .unavailable(let installState):
+                self.isRunningAction = false
+                self.isEngineLoading = false
+                self.loadingBarController?.cancelImmediate()
+                self.setControlsEnabled(true)
+                sender.state = .off
+                var remembered = DnsGateLogic.loadRememberedState()
+                remembered.warpOn = false
+                DnsGateLogic.saveRememberedState(remembered)
+                self.presentDaemonInstallPrompt(
+                    state: installState,
+                    officialWarpLoaded: DnsGateProbeService.isOfficialWarpDaemonLoaded()
+                )
             case .success(let rep):
-                self.settleAndFinishEngineLoading(commitBeforeUI: { [weak self] in
-                    guard let self = self, let st = rep.status else { return }
-                    let active = Self.isDaemonRoutingActive(st)
-                    if active != self.isDaemonActive {
-                        self.isDaemonActive = active
-                        self.onWindowStateChanged?()
-                    }
-                })
+                var remembered = DnsGateLogic.loadRememberedState()
+                remembered.warpOn = turnOn
+                remembered.stoppedByModuleQuit = false
+                DnsGateLogic.saveRememberedState(remembered)
+
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                if let st = rep.status {
+                    self.applyDaemonStatusImmediately(st)
+                }
+                self.finishEngineLoadingWithProbe(generation: gen)
             case .failure(let err):
-                self.settleAndFinishEngineLoading(afterUISettled: { [weak self] in
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                sender.state = turnOn ? .off : .on
+                self.finishEngineLoadingWithProbe(generation: gen) { [weak self] in
                     self?.presentActionError(title: "WARP Toggle Failed", message: err.localizedDescription)
-                })
+                }
             }
         }
     }
@@ -1393,13 +1671,19 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
     }
 
     private func applyProbeMode(_ mode: NextDnsProbeMode) {
-        guard !isRunningAction else { return }
+        guard !isRunningAction else {
+            let prevProbe = currentProbeMode
+            nextDnsToggle?.state = (prevProbe != .systemDefault) ? .on : .off
+            dnsUpstreamPopup?.selectItem(at: currentSelectedUpstream == .cloudflare ? 1 : 0)
+            return
+        }
         _ = commitProfileId(triggerNewProbe: false)
         _ = commitDeviceName(triggerNewProbe: false)
 
+        let prevProbe = currentProbeMode
+        let prevUpstream = currentSelectedUpstream
+
         if mode == .nextdns && currentProfileId.isEmpty {
-            let prevProbe = currentProbeMode
-            let prevUpstream = currentSelectedUpstream
             nextDnsToggle?.state = (prevProbe != .systemDefault) ? .on : .off
             dnsUpstreamPopup?.selectItem(at: prevUpstream == .cloudflare ? 1 : 0)
             dnsUpstreamPopup?.isEnabled = (prevProbe != .systemDefault)
@@ -1411,45 +1695,53 @@ final class DnsGateModule: NSObject, NSWindowDelegate, NSTextFieldDelegate, AppM
             return
         }
 
-        // Hold existing UI states until the loading bar finishes.
-        let prevProbe = currentProbeMode
-        let prevUpstream = currentSelectedUpstream
-        nextDnsToggle?.state = (prevProbe != .systemDefault) ? .on : .off
-        dnsUpstreamPopup?.selectItem(at: prevUpstream == .cloudflare ? 1 : 0)
+        // Reflect target control state immediately without snapping backward.
+        nextDnsToggle?.state = (mode != .systemDefault) ? .on : .off
+        if mode != .systemDefault {
+            dnsUpstreamPopup?.selectItem(at: mode == .cloudflare ? 1 : 0)
+        }
+        dnsUpstreamPopup?.isEnabled = (mode != .systemDefault)
 
-        let daemonReady = latestSample?.daemonInstallState == .ready || latestSample?.daemonInstallState == .needsUpdate
         isRunningAction = true
         beginEngineLoading()
+        let gen = loadingGeneration
 
         let commitNewMode = {
             if mode != .systemDefault {
                 UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.selectedUpstream)
             }
             UserDefaults.standard.set(mode.rawValue, forKey: DnsGatePrefKey.probeMode)
+            var remembered = DnsGateLogic.loadRememberedState()
+            remembered.dnsMode = mode
+            remembered.stoppedByModuleQuit = false
+            DnsGateLogic.saveRememberedState(remembered)
         }
 
-        if !daemonReady {
-            settleAndFinishEngineLoading(probeMode: mode, commitBeforeUI: commitNewMode)
-            return
-        }
-
-        service.runDaemonCommand(cmd: "dns", args: [mode.rawValue]) { [weak self] result in
-            guard let self = self else { return }
-            switch result {
+        service.applyDnsMode(mode: mode) { [weak self] outcome in
+            guard let self = self, self.loadingGeneration == gen else { return }
+            switch outcome {
+            case .unavailable:
+                commitNewMode()
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                self.finishEngineLoadingWithProbe(generation: gen, probeMode: mode)
             case .success(let rep):
-                self.settleAndFinishEngineLoading(probeMode: mode, commitBeforeUI: { [weak self] in
-                    commitNewMode()
-                    guard let self = self, let st = rep.status else { return }
-                    let active = Self.isDaemonRoutingActive(st)
-                    if active != self.isDaemonActive {
-                        self.isDaemonActive = active
-                        self.onWindowStateChanged?()
-                    }
-                })
+                commitNewMode()
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                if let st = rep.status {
+                    self.applyDaemonStatusImmediately(st)
+                }
+                self.finishEngineLoadingWithProbe(generation: gen, probeMode: mode)
             case .failure(let err):
-                self.settleAndFinishEngineLoading(probeMode: prevProbe, afterUISettled: { [weak self] in
+                self.nextDnsToggle?.state = (prevProbe != .systemDefault) ? .on : .off
+                self.dnsUpstreamPopup?.selectItem(at: prevUpstream == .cloudflare ? 1 : 0)
+                self.dnsUpstreamPopup?.isEnabled = (prevProbe != .systemDefault)
+                self.isRunningAction = false
+                self.setControlsEnabled(true)
+                self.finishEngineLoadingWithProbe(generation: gen, probeMode: prevProbe) { [weak self] in
                     self?.presentActionError(title: "DNS Switch Failed", message: err.localizedDescription)
-                })
+                }
             }
         }
     }

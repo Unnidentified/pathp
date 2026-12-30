@@ -695,6 +695,39 @@ func testDnsGateLogic() {
     let plist = DnsGateLogic.buildMobileConfigPlist(profileId: "abc123", deviceName: "My Mac", prohibitDisablement: false)
     expect(plist?.contains("https://apple.dns.nextdns.io/abc123/My%20Mac") == true && plist?.contains("<false/>") == true, "mobileconfig plist failed")
     expect(DnsGateLogic.buildMobileConfigPlist(profileId: "", deviceName: "My Mac", prohibitDisablement: false) == nil, "empty profile mobileconfig plist should be nil")
+
+    // Remembered state persistence & app-termination / module-quit transitions
+    let suiteName = "com.gefaass.pathp.dnsgate.test.\(UUID().uuidString)"
+    if let ud = UserDefaults(suiteName: suiteName) {
+        expect(!DnsGateLogic.hasPersistedRememberedTargets(defaults: ud), "fresh defaults should have no persisted remembered targets")
+        let initial = DnsGateLogic.loadRememberedState(defaults: ud)
+        expect(!initial.warpOn && initial.dnsMode == .systemDefault && !initial.stoppedByModuleQuit && !initial.restoreOnLaunch, "initial remembered state should be inactive")
+
+        let active = DnsGateRememberedState(warpOn: true, dnsMode: .nextdns, stoppedByModuleQuit: false, restoreOnLaunch: false)
+        DnsGateLogic.saveRememberedState(active, defaults: ud)
+        expect(DnsGateLogic.hasPersistedRememberedTargets(defaults: ud), "saved targets should be detected")
+        let loaded = DnsGateLogic.loadRememberedState(defaults: ud)
+        expect(loaded == active, "remembered state round-trip failed")
+
+        let termActive = loaded.preparedForAppTermination(isDaemonActive: true)
+        expect(termActive.restoreOnLaunch && termActive.warpOn && termActive.dnsMode == .nextdns, "termination with active toggles must schedule launch restore")
+
+        let quitMod = DnsGateRememberedState(warpOn: true, dnsMode: .cloudflare, stoppedByModuleQuit: true, restoreOnLaunch: false)
+        let termAfterQuitMod = quitMod.preparedForAppTermination(isDaemonActive: false)
+        expect(!termAfterQuitMod.restoreOnLaunch && termAfterQuitMod.warpOn && termAfterQuitMod.dnsMode == .cloudflare, "termination after Quit module should not autostart on launch while keeping module-reopen targets")
+
+        let idle = DnsGateRememberedState(warpOn: false, dnsMode: .systemDefault, stoppedByModuleQuit: false, restoreOnLaunch: false)
+        let termIdle = idle.preparedForAppTermination(isDaemonActive: false)
+        expect(!termIdle.restoreOnLaunch, "termination while idle must not schedule launch restore")
+
+        let noProfileTargets = active.effectiveRestoreTargets(profileId: "")
+        expect(noProfileTargets.warpOn && noProfileTargets.dnsMode == .systemDefault, "empty profile ID must fall back DNS restore target to default")
+
+        let withProfileTargets = active.effectiveRestoreTargets(profileId: "abc123")
+        expect(withProfileTargets.warpOn && withProfileTargets.dnsMode == .nextdns, "valid profile ID should preserve NextDNS restore target")
+
+        ud.removePersistentDomain(forName: suiteName)
+    }
 }
 
 func testSquaresStore() {

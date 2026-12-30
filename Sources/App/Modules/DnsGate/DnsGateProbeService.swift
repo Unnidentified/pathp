@@ -2,6 +2,12 @@ import CommonCrypto
 import Foundation
 import Security
 
+enum DnsGateDaemonCommandOutcome {
+    case success(CfWarpDaemonReply)
+    case unavailable(DaemonInstallState)
+    case failure(Error)
+}
+
 final class DnsGateProbeService {
     private let controlQueue = DispatchQueue(label: "com.gefaass.pathp.dnsgate.control", qos: .userInitiated)
     private let probeQueue = DispatchQueue(label: "com.gefaass.pathp.dnsgate.probe", qos: .userInitiated, attributes: .concurrent)
@@ -347,6 +353,109 @@ final class DnsGateProbeService {
             }
             DispatchQueue.main.async {
                 completion?(latestStatus)
+            }
+        }
+    }
+
+
+    func applyWarpToggle(turnOn: Bool, completion: @escaping (DnsGateDaemonCommandOutcome) -> Void) {
+        controlQueue.async {
+            let state = Self.currentDaemonInstallState()
+            guard state == .ready || state == .needsUpdate else {
+                DispatchQueue.main.async {
+                    completion(.unavailable(state))
+                }
+                return
+            }
+            let cmd = turnOn ? "start" : "stop"
+            let result = Self.sendSocketCommandSync(cmd: cmd, timeoutSec: 15)
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let rep):
+                    completion(.success(rep))
+                case .failure(let err):
+                    completion(.failure(err))
+                }
+            }
+        }
+    }
+
+    func applyDnsMode(mode: NextDnsProbeMode, completion: @escaping (DnsGateDaemonCommandOutcome) -> Void) {
+        controlQueue.async {
+            let state = Self.currentDaemonInstallState()
+            guard state == .ready || state == .needsUpdate else {
+                DispatchQueue.main.async {
+                    completion(.unavailable(state))
+                }
+                return
+            }
+            let result = Self.sendSocketCommandSync(cmd: "dns", args: [mode.rawValue], timeoutSec: 15)
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let rep):
+                    completion(.success(rep))
+                case .failure(let err):
+                    completion(.failure(err))
+                }
+            }
+        }
+    }
+
+    func restoreDaemonState(
+        warpOn: Bool,
+        dnsMode: NextDnsProbeMode,
+        completion: @escaping (Result<CfWarpDaemonStatus?, Error>) -> Void
+    ) {
+        controlQueue.async {
+            let state = Self.currentDaemonInstallState()
+            guard state == .ready || state == .needsUpdate else {
+                DispatchQueue.main.async {
+                    completion(.success(nil))
+                }
+                return
+            }
+
+            if dnsMode != .systemDefault {
+                if case .failure(let err) = Self.sendSocketCommandSync(cmd: "dns", args: [dnsMode.rawValue], timeoutSec: 12) {
+                    DispatchQueue.main.async {
+                        completion(.failure(err))
+                    }
+                    return
+                }
+            }
+
+            if warpOn {
+                if case .failure(let err) = Self.sendSocketCommandSync(cmd: "start", timeoutSec: 12) {
+                    DispatchQueue.main.async {
+                        completion(.failure(err))
+                    }
+                    return
+                }
+            }
+
+            var latestStatus: CfWarpDaemonStatus?
+            if case .success(let rep) = Self.sendSocketCommandSync(cmd: "status", timeoutSec: 2) {
+                latestStatus = rep.status
+            }
+            DispatchQueue.main.async {
+                completion(.success(latestStatus))
+            }
+        }
+    }
+
+    func stopTunnelAndResetDnsSync(timeoutSec: Int = 4) {
+        controlQueue.sync {
+            let state = Self.currentDaemonInstallState()
+            guard state == .ready || state == .needsUpdate else { return }
+            var currentStatus: CfWarpDaemonStatus?
+            if case .success(let rep) = Self.sendSocketCommandSync(cmd: "status", timeoutSec: 1) {
+                currentStatus = rep.status
+            }
+            if currentStatus == nil || currentStatus?.dnsMode != NextDnsProbeMode.systemDefault.rawValue {
+                _ = Self.sendSocketCommandSync(cmd: "dns", args: ["default"], timeoutSec: timeoutSec)
+            }
+            if currentStatus == nil || currentStatus?.tunnelOn == true {
+                _ = Self.sendSocketCommandSync(cmd: "stop", timeoutSec: timeoutSec)
             }
         }
     }
