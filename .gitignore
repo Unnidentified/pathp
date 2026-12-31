@@ -9,6 +9,7 @@ pathcop-arm.app/
 pathcop-intel.app/
 CopyPath.app/
 *.dmg
+*.pkg
 sha256sums.txt
 __pycache__/
 .DS_Store
