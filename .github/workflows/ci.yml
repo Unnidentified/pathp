@@ -21,6 +21,7 @@ jobs:
           bash -n release.sh
           bash -n scripts/render-cask.sh
           bash -n scripts/sync-byper.sh
+          bash -n scripts/build-pkg.sh
       - name: Style check
         run: python3 scripts/check-style.py
       - name: Unit tests

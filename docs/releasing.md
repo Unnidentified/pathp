@@ -91,7 +91,7 @@ There are two ways to publish. Both produce the two DMGs, two `.pkg` installers 
 1. Merge the version bump to `main` first.
 2. Open **Actions > Build**.
 3. Tick `release` and run the workflow on `main`.
-4. It runs the checks and tests, builds both DMGs and `sha256sums.txt` on `macos-latest`, uploads them as artifacts, and publishes the release using the changelog section.
+4. It runs the checks and tests, builds both DMGs, both `.pkg` installers, and `sha256sums.txt` on `macos-latest`, uploads them as artifacts, and publishes the release using the changelog section.
 
 After publishing, open the release page and check the description against the template, screenshots included. Fix the description on the release if anything drifted, and fix [changelog.md](changelog.md) to match.
 

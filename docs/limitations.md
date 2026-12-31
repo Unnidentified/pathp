@@ -49,7 +49,7 @@ The known limits of pathp, grouped by area. A few of these are deliberate trade-
 
 ## textext module
 
-- **System shortcut conflicts and Screen Recording.** `textext` registers a global hotkey via Carbon (`RegisterEventHotKey`, default `Shift+Cmd+2`) without Accessibility permissions, then runs `screencapture -i` and `Vision` (`VNRecognizeTextRequest`). If macOS already binds the chosen shortcut in System Settings (`com.apple.symbolichotkeys`) or another app owns it, pick another shortcut in `textext`; the `.pkg` installer requests Screen Recording access once up front, while DMG/Homebrew installs prompt on first capture.
+- **System shortcut conflicts and Screen Recording.** `textext` registers a global hotkey via Carbon (`RegisterEventHotKey`, default `Shift+Cmd+2`) without Accessibility permissions, then runs `screencapture -i` and `Vision` (`VNRecognizeTextRequest`). If macOS already binds the chosen shortcut in System Settings (`com.apple.symbolichotkeys`) or another app owns it, pick another shortcut in `textext`; macOS prompts once for Screen Recording permission on first capture.
 
 ## Testing
 

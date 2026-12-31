@@ -41,15 +41,15 @@ brew install --cask Unnidentified/pathp/adbpull
 
 ## Install or uninstall with the PKG (recommended)
 
-For one-shot setup without mid-session permission and password prompts, download the `.pkg` for your Mac from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
+For one-shot setup without mid-session daemon or CLI password prompts, download the `.pkg` for your Mac from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
 
 - Apple Silicon: `pathp-2.6-arm64.pkg`
 - Intel: `pathp-2.6-intel.pkg`
 
 Opening the `.pkg` presents two mutually exclusive choices:
 
-- **Install pathp** (default): installs `/Applications/pathp.app`, strips quarantine attributes, installs the `dnsgate` root LaunchDaemon and minimal config cleanly (keeping existing configs intact), installs the SUID `byper` CLI (`/usr/local/bin/byper`, `byp`, `chbypass`) on Apple Silicon, registers and enables the Finder extension, and requests Screen Recording access up front for `textext`.
-- **Uninstall and Purge pathp**: gracefully quits running `pathp` modules, disables and unregisters the Finder extension, disarms `byper` holds/caffeinate/auto-run and owned `disablesleep` state (when standalone `byper.app` is absent), restores DNS and removes the `dnsgate` daemon, resets Screen Recording TCC, and removes app files, preferences, caches, logs, and installer receipts.
+- **Install pathp** (default): installs `/Applications/pathp.app`, strips quarantine attributes, installs the `dnsgate` root LaunchDaemon and minimal config cleanly (keeping existing configs intact), installs the SUID `byper` CLI (`/usr/local/bin/byper`, `byp`, `chbypass`) on Apple Silicon, and registers and enables the Finder extension.
+- **Uninstall and Purge pathp**: gracefully quits running `pathp` modules, disables and unregisters the Finder extension, disarms `byper` holds/caffeinate/auto-run and owned `disablesleep` state (when standalone `byper.app` is absent), restores DNS and removes the `dnsgate` daemon, and removes app files, preferences, caches, logs, and installer receipts.
 
 ## Install from the DMG
 

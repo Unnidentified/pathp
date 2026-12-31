@@ -929,7 +929,9 @@ func testTextExtLogicAndOCR() {
         ud.removePersistentDomain(forName: suiteName)
     }
 
-    // 4. Vision OCR on a synthetic high-contrast bitmap
+    // 4. Vision OCR warm-up and synthetic high-contrast bitmap
+    TextExtOCR.warmUpIfNeeded()
+    TextExtOCR.warmUpIfNeeded()
     let width = 640
     let height = 140
     let cs = CGColorSpaceCreateDeviceRGB()
