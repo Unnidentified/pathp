@@ -40,6 +40,7 @@ From 2.2 onwards, each entry is written in the release description template from
 | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/dnsgate.png" width="350" alt="dnsgate window" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/pathcop.png" width="238" alt="pathcop window" /> |
 
 #### repo:
+* chore: prepare 2.6 release and documentation by @Unnidentified in [#224](https://github.com/Unnidentified/pathp/pull/224)
 * feat: add installer and uninstaller pkg builds by @Unnidentified in [#223](https://github.com/Unnidentified/pathp/pull/223)
 * feat: slim adbpull and adbpush windows to 296 pt by @Unnidentified in [#222](https://github.com/Unnidentified/pathp/pull/222)
 * feat: slim textext window width to 252 pt by @Unnidentified in [#221](https://github.com/Unnidentified/pathp/pull/221)
