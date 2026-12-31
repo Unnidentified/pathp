@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import CoreGraphics
+import CoreText
 import Foundation
 import Vision
 
@@ -245,16 +246,35 @@ enum TextExtOCR {
         hasWarmedUp = true
         warmLock.unlock()
 
+        let width = 200
+        let height = 48
         let cs = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
             data: nil,
-            width: 32,
-            height: 16,
+            width: width,
+            height: height,
             bitsPerComponent: 8,
-            bytesPerRow: 128,
+            bytesPerRow: width * 4,
             space: cs,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ), let img = ctx.makeImage() else {
+        ) else {
+            return
+        }
+        // Render real text so Vision warms both text detection and Stage 2 recognition/LM models.
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let font = CTFontCreateWithName("Helvetica" as CFString, 24, nil)
+        let attr = NSAttributedString(
+            string: "Hello 123",
+            attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1)
+            ]
+        )
+        let line = CTLineCreateWithAttributedString(attr)
+        ctx.textPosition = CGPoint(x: 12, y: 14)
+        CTLineDraw(line, ctx)
+        guard let img = ctx.makeImage() else {
             return
         }
         _ = try? recognizeText(in: img)
