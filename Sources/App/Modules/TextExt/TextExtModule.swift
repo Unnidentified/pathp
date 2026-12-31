@@ -204,7 +204,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
     // MARK: - Window UI
 
     private func buildWindow() {
-        let width: CGFloat = 312
+        let width: CGFloat = 252
         let height: CGFloat = 250
 
         let w = NSWindow(
@@ -229,10 +229,10 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         let shortcutLbl = NSTextField(labelWithString: "Shortcut")
         shortcutLbl.font = .systemFont(ofSize: 12, weight: .semibold)
         shortcutLbl.textColor = .labelColor
-        shortcutLbl.frame = NSRect(x: 16, y: 18, width: 62, height: 18)
+        shortcutLbl.frame = NSRect(x: 16, y: 18, width: 56, height: 18)
         root.addSubview(shortcutLbl)
 
-        let scBtn = NSButton(frame: NSRect(x: 84, y: 14, width: 152, height: 24))
+        let scBtn = NSButton(frame: NSRect(x: 78, y: 14, width: 100, height: 24))
         scBtn.isBordered = false
         scBtn.bezelStyle = .regularSquare
         scBtn.setButtonType(.momentaryChange)
@@ -251,7 +251,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         let rstBtn = NSButton(title: "Reset", target: self, action: #selector(resetShortcutClicked))
         rstBtn.bezelStyle = .rounded
         rstBtn.controlSize = .small
-        rstBtn.frame = NSRect(x: 242, y: 15, width: 54, height: 22)
+        rstBtn.frame = NSRect(x: 184, y: 15, width: 52, height: 22)
         rstBtn.toolTip = "Reset shortcut to Shift+Cmd+2"
         root.addSubview(rstBtn)
         self.resetButton = rstBtn
@@ -267,14 +267,14 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         let capBtn = NSButton(title: "Capture region", target: self, action: #selector(captureClicked))
         capBtn.bezelStyle = .rounded
         capBtn.controlSize = .small
-        capBtn.frame = NSRect(x: 16, y: 69, width: 114, height: 24)
+        capBtn.frame = NSRect(x: 16, y: 69, width: 108, height: 24)
         root.addSubview(capBtn)
         self.captureButton = capBtn
 
         let copyBtn = NSButton(title: "Copy text", target: self, action: #selector(copyPreviewClicked))
         copyBtn.bezelStyle = .rounded
         copyBtn.controlSize = .small
-        copyBtn.frame = NSRect(x: 136, y: 69, width: 82, height: 24)
+        copyBtn.frame = NSRect(x: 130, y: 69, width: 80, height: 24)
         root.addSubview(copyBtn)
         self.copyPreviewButton = copyBtn
 
@@ -377,7 +377,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
     private func startRecordingShortcut() {
         isRecordingShortcut = true
         unregisterHotKey()
-        statusMessage = "Press key combo with Cmd/Opt/Ctrl (Esc cancels)"
+        statusMessage = "Press combo + Cmd/Opt/Ctrl (Esc)"
         statusIsError = false
         syncUI()
 
