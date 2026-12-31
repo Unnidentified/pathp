@@ -225,7 +225,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         ])
 
         let w = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: idleWindowHeight),
+            contentRect: NSRect(x: 0, y: 0, width: 296, height: idleWindowHeight),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -244,11 +244,11 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         devLbl.font = .systemFont(ofSize: 11, weight: .medium)
         devLbl.textColor = .secondaryLabelColor
         devLbl.lineBreakMode = .byTruncatingTail
-        devLbl.frame = NSRect(x: 18, y: 244, width: 230, height: 16)
+        devLbl.frame = NSRect(x: 16, y: 244, width: 194, height: 16)
         cv.addSubview(devLbl)
         self.deviceLabel = devLbl
 
-        let devPop = NSPopUpButton(frame: NSRect(x: 16, y: 241, width: 232, height: 22), pullsDown: false)
+        let devPop = NSPopUpButton(frame: NSRect(x: 14, y: 241, width: 196, height: 22), pullsDown: false)
         devPop.controlSize = .small
         devPop.font = .systemFont(ofSize: 11)
         devPop.target = self
@@ -258,7 +258,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         self.devicePopup = devPop
 
         let refresh = NSButton(title: "Refresh", target: self, action: #selector(refreshDevices))
-        refresh.frame = NSRect(x: 256, y: 241, width: 66, height: 22)
+        refresh.frame = NSRect(x: 216, y: 241, width: 64, height: 22)
         refresh.bezelStyle = .rounded
         refresh.controlSize = .small
         cv.addSubview(refresh)
@@ -267,11 +267,11 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         let origTitle = NSTextField(labelWithString: "Origin (Android)")
         origTitle.font = .systemFont(ofSize: 11)
         origTitle.textColor = .secondaryLabelColor
-        origTitle.frame = NSRect(x: 18, y: 216, width: 304, height: 14)
+        origTitle.frame = NSRect(x: 16, y: 216, width: 264, height: 14)
         cv.addSubview(origTitle)
         self.origTitleLabel = origTitle
 
-        let origField = NSTextField(frame: NSRect(x: 18, y: 190, width: 224, height: 22))
+        let origField = NSTextField(frame: NSRect(x: 16, y: 190, width: 186, height: 22))
         origField.font = .systemFont(ofSize: 12)
         origField.placeholderString = "/storage/emulated/0/Documents/..."
         origField.stringValue = defaults.string(forKey: AdbPullPrefKey.origin) ?? "/storage/emulated/0"
@@ -280,7 +280,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         self.originField = origField
 
         let browse = NSButton(title: "Browse...", target: self, action: #selector(browseOrigin))
-        browse.frame = NSRect(x: 248, y: 189, width: 74, height: 24)
+        browse.frame = NSRect(x: 208, y: 189, width: 72, height: 24)
         browse.bezelStyle = .rounded
         browse.controlSize = .small
         cv.addSubview(browse)
@@ -289,11 +289,11 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         let destTitle = NSTextField(labelWithString: "Destination (Mac or drive)")
         destTitle.font = .systemFont(ofSize: 11)
         destTitle.textColor = .secondaryLabelColor
-        destTitle.frame = NSRect(x: 18, y: 166, width: 304, height: 14)
+        destTitle.frame = NSRect(x: 16, y: 166, width: 264, height: 14)
         cv.addSubview(destTitle)
         self.destTitleLabel = destTitle
 
-        let dstField = NSTextField(frame: NSRect(x: 18, y: 140, width: 224, height: 22))
+        let dstField = NSTextField(frame: NSRect(x: 16, y: 140, width: 186, height: 22))
         dstField.font = .systemFont(ofSize: 12)
         dstField.placeholderString = "/Volumes/..."
         dstField.stringValue = defaults.string(forKey: AdbPullPrefKey.destination) ?? ""
@@ -302,37 +302,37 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         self.destField = dstField
 
         let choose = NSButton(title: "Choose...", target: self, action: #selector(chooseDestination))
-        choose.frame = NSRect(x: 248, y: 139, width: 74, height: 24)
+        choose.frame = NSRect(x: 208, y: 139, width: 72, height: 24)
         choose.bezelStyle = .rounded
         choose.controlSize = .small
         cv.addSubview(choose)
         self.chooseButton = choose
 
         let preserve = NSButton(checkboxWithTitle: "Preserve timestamps (adb pull -a)", target: self, action: #selector(saveOptions))
-        preserve.frame = NSRect(x: 18, y: 112, width: 304, height: 18)
+        preserve.frame = NSRect(x: 16, y: 112, width: 264, height: 18)
         preserve.state = defaults.bool(forKey: AdbPullPrefKey.preserveTimestamps) ? .on : .off
         cv.addSubview(preserve)
         self.preserveCheck = preserve
 
         let maintain = NSButton(checkboxWithTitle: "Maintain folder-structure", target: self, action: #selector(maintainStructureChanged))
-        maintain.frame = NSRect(x: 18, y: 92, width: 304, height: 18)
+        maintain.frame = NSRect(x: 16, y: 92, width: 264, height: 18)
         maintain.state = defaults.bool(forKey: AdbPullPrefKey.maintainFolderStructure) ? .on : .off
         cv.addSubview(maintain)
         self.maintainStructureCheck = maintain
 
         let skipNm = NSButton(checkboxWithTitle: "Skip .nomedia", target: self, action: #selector(saveOptions))
-        skipNm.frame = NSRect(x: 18, y: 72, width: 304, height: 18)
+        skipNm.frame = NSRect(x: 16, y: 72, width: 264, height: 18)
         skipNm.state = defaults.bool(forKey: AdbPullPrefKey.skipNomedia) ? .on : .off
         cv.addSubview(skipNm)
         self.skipNomediaCheck = skipNm
 
         let verify = NSButton(checkboxWithTitle: "Verify SHA-256 after transfer", target: self, action: #selector(saveOptions))
-        verify.frame = NSRect(x: 18, y: 52, width: 304, height: 18)
+        verify.frame = NSRect(x: 16, y: 52, width: 264, height: 18)
         verify.state = defaults.bool(forKey: AdbPullPrefKey.verifySha256) ? .on : .off
         cv.addSubview(verify)
         self.verifyCheck = verify
 
-        let bar = NSProgressIndicator(frame: NSRect(x: 18, y: 52, width: 304, height: 14))
+        let bar = NSProgressIndicator(frame: NSRect(x: 16, y: 52, width: 264, height: 14))
         bar.style = .bar
         bar.controlSize = .small
         bar.isIndeterminate = true
@@ -343,7 +343,7 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         self.progressBar = bar
 
         let status = NSTextField(wrappingLabelWithString: "")
-        status.frame = NSRect(x: 18, y: 48, width: 304, height: 30)
+        status.frame = NSRect(x: 16, y: 48, width: 264, height: 30)
         status.font = .systemFont(ofSize: 11)
         status.textColor = .secondaryLabelColor
         status.maximumNumberOfLines = 3
@@ -355,21 +355,21 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         self.statusLabel = status
 
         let transfer = NSButton(title: "Transfer", target: self, action: #selector(startTransfer))
-        transfer.frame = NSRect(x: 18, y: 14, width: 82, height: 26)
+        transfer.frame = NSRect(x: 16, y: 14, width: 78, height: 26)
         transfer.bezelStyle = .rounded
         transfer.keyEquivalent = "\r"
         cv.addSubview(transfer)
         self.transferButton = transfer
 
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelTransfer))
-        cancel.frame = NSRect(x: 106, y: 14, width: 68, height: 26)
+        cancel.frame = NSRect(x: 100, y: 14, width: 66, height: 26)
         cancel.bezelStyle = .rounded
         cancel.isEnabled = false
         cv.addSubview(cancel)
         self.cancelButton = cancel
 
         let quit = NSButton(title: "Quit adbpull", target: self, action: #selector(quitAdbPullOnly))
-        quit.frame = NSRect(x: 218, y: 14, width: 104, height: 26)
+        quit.frame = NSRect(x: 178, y: 14, width: 102, height: 26)
         quit.bezelStyle = .rounded
         cv.addSubview(quit)
         self.quitButton = quit
@@ -536,17 +536,17 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         transferButton.isEnabled = !isRunning && hasDevice
         cancelButton.isEnabled = isRunning
         if isRunning && isVerifying {
-            transferButton.frame = NSRect(x: 18, y: 14, width: 68, height: 26)
+            transferButton.frame = NSRect(x: 16, y: 14, width: 66, height: 26)
             cancelButton.title = "Stop verification"
-            cancelButton.frame = NSRect(x: 92, y: 14, width: 146, height: 26)
+            cancelButton.frame = NSRect(x: 88, y: 14, width: 128, height: 26)
             quitButton.title = "Quit"
-            quitButton.frame = NSRect(x: 244, y: 14, width: 78, height: 26)
+            quitButton.frame = NSRect(x: 222, y: 14, width: 58, height: 26)
         } else {
-            transferButton.frame = NSRect(x: 18, y: 14, width: 82, height: 26)
+            transferButton.frame = NSRect(x: 16, y: 14, width: 78, height: 26)
             cancelButton.title = "Cancel"
-            cancelButton.frame = NSRect(x: 106, y: 14, width: 68, height: 26)
+            cancelButton.frame = NSRect(x: 100, y: 14, width: 66, height: 26)
             quitButton.title = "Quit adbpull"
-            quitButton.frame = NSRect(x: 218, y: 14, width: 104, height: 26)
+            quitButton.frame = NSRect(x: 178, y: 14, width: 102, height: 26)
         }
     }
 
@@ -747,17 +747,17 @@ final class AdbPullWindowController: NSObject, NSWindowDelegate, AppModule {
         var statusH: CGFloat = 0
         if statusVisible {
             let measured = (text as NSString).boundingRect(
-                with: NSSize(width: 304, height: 60),
+                with: NSSize(width: 264, height: 60),
                 options: [.usesLineFragmentOrigin, .usesFontLeading],
                 attributes: [.font: statusLabel.font ?? NSFont.systemFont(ofSize: 11)]
             ).height
             statusH = min(44, max(16, ceil(measured)))
-            statusLabel.frame = NSRect(x: 18, y: 48, width: 304, height: statusH)
+            statusLabel.frame = NSRect(x: 16, y: 48, width: 264, height: statusH)
         }
 
         if barVisible {
             let barY: CGFloat = statusVisible ? (48 + statusH + 6) : 50
-            progressBar.frame = NSRect(x: 18, y: barY, width: 304, height: 14)
+            progressBar.frame = NSRect(x: 16, y: barY, width: 264, height: 14)
         }
 
         let extra: CGFloat
