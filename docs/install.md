@@ -39,11 +39,23 @@ If you only want standalone adbpull, without the Finder extension, it is in the 
 brew install --cask Unnidentified/pathp/adbpull
 ```
 
+## Install or uninstall with the PKG (recommended)
+
+For one-shot setup without mid-session permission and password prompts, download the `.pkg` for your Mac from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
+
+- Apple Silicon: `pathp-2.6-arm64.pkg`
+- Intel: `pathp-2.6-intel.pkg`
+
+Opening the `.pkg` presents two mutually exclusive choices:
+
+- **Install pathp** (default): installs `/Applications/pathp.app`, strips quarantine attributes, installs the `dnsgate` root LaunchDaemon and minimal config cleanly (keeping existing configs intact), installs the SUID `byper` CLI (`/usr/local/bin/byper`, `byp`, `chbypass`) on Apple Silicon, registers and enables the Finder extension, and requests Screen Recording access up front for `textext`.
+- **Uninstall and Purge pathp**: gracefully quits running `pathp` modules, disables and unregisters the Finder extension, disarms `byper` holds/caffeinate/auto-run and owned `disablesleep` state (when standalone `byper.app` is absent), restores DNS and removes the `dnsgate` daemon, resets Screen Recording TCC, and removes app files, preferences, caches, logs, and installer receipts.
+
 ## Install from the DMG
 
 1. Download the right installer from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
-   - Apple Silicon: `pathp-2.5-arm64.dmg`
-   - Intel: `pathp-2.5-intel.dmg`
+   - Apple Silicon: `pathp-2.6-arm64.dmg`
+   - Intel: `pathp-2.6-intel.dmg`
    - Checksums: `sha256sums.txt`
 2. Open the DMG and drag `pathp.app` into `/Applications`.
 
@@ -100,7 +112,12 @@ You can also build on GitHub. Fork the repo, open the **Actions** tab and run th
 
 ## Uninstall
 
+Recommended: open the matching `.pkg` installer, select **Uninstall and Purge pathp** on the installation screen, and run it to cleanly deactivate live daemons/helpers and purge everything.
+
+If you installed via DMG or Homebrew instead:
+
 1. Click **Quit all** in the menu bar. If Start on login is on, turn it off first in the Config window.
-2. Delete `/Applications/pathp.app`, or run `brew uninstall --cask pathp`.
-3. Optionally delete the preferences in `~/Library/Application Support/pathp/` and `~/Library/Preferences/com.gefaass.pathp.plist`.
-4. Run `killall Finder` so Finder drops the extension.
+2. If you enabled `dnsgate`, open `dnsgate` first and run **Uninstall daemon...** (or `bootout` `/Library/LaunchDaemons/com.gefaass.pathp.dnsgate.plist`).
+3. Delete `/Applications/pathp.app`, or run `brew uninstall --cask pathp`.
+4. Optionally delete `~/Library/Application Support/pathp/`, `~/Library/Preferences/com.gefaass.pathp.plist`, `~/Library/Containers/com.gefaass.pathp.ext/`, and `~/.config/cfwarp/`.
+5. Run `killall Finder` so Finder drops the extension.

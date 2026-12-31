@@ -11,8 +11,8 @@ The known limits of pathp, grouped by area. A few of these are deliberate trade-
 
 ## Signing and first launch
 
-- **Builds are ad-hoc signed, not notarized.** They are signed locally with `codesign -s -`, so macOS may block the first launch until you run `xattr -cr /Applications/pathp.app` once.
-- **The Finder extension may need a manual toggle.** Registering it with `pluginkit -e use` is not always enough. macOS may still ask you to enable pathp once under **System Settings > General > Login Items & Extensions > Finder Extensions**.
+- **Builds are ad-hoc signed, not notarized.** They are signed locally with `codesign -s -`, so DMG or Homebrew installs may be quarantined until you run `xattr -cr /Applications/pathp.app` once (the `.pkg` installer clears quarantine automatically).
+- **The Finder extension may need a manual toggle.** Installing via `.pkg` registers and enables `com.gefaass.pathp.ext` with `pluginkit`, though macOS may still ask you to enable pathp once under **System Settings > General > Login Items & Extensions > Finder Extensions** after DMG/Homebrew installs.
 - **The Finder icon is static when pathp is not running.** While pathp runs, the app icon follows your App icon setting (`Light` by default, or `Auto` and `Dark`). When it is not running, Finder shows the bundled `AppIcon.icns`, which is the dark version.
 
 ## adbpull, adbpush and Android
@@ -49,7 +49,7 @@ The known limits of pathp, grouped by area. A few of these are deliberate trade-
 
 ## textext module
 
-- **System shortcut conflicts and Screen Recording.** `textext` registers a global hotkey via Carbon (`RegisterEventHotKey`, default `Shift+Cmd+2`) without Accessibility permissions, then runs `screencapture -i` and `Vision` (`VNRecognizeTextRequest`). If macOS already binds the chosen shortcut in System Settings (`com.apple.symbolichotkeys`) or another app owns it, pick another shortcut in `textext`; macOS may also prompt once for Screen Recording permission depending on OS version.
+- **System shortcut conflicts and Screen Recording.** `textext` registers a global hotkey via Carbon (`RegisterEventHotKey`, default `Shift+Cmd+2`) without Accessibility permissions, then runs `screencapture -i` and `Vision` (`VNRecognizeTextRequest`). If macOS already binds the chosen shortcut in System Settings (`com.apple.symbolichotkeys`) or another app owns it, pick another shortcut in `textext`; the `.pkg` installer requests Screen Recording access once up front, while DMG/Homebrew installs prompt on first capture.
 
 ## Testing
 

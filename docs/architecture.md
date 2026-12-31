@@ -10,7 +10,7 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 
 | File | What it does |
 |---|---|
-| `Sources/App/main.swift` | Starts the app, wires modules into `AppCoordinator`, and handles `--module <id>` / `PATHP_MODULE`. |
+| `Sources/App/main.swift` | Starts the app, wires modules into `AppCoordinator`, and handles `--module <id>`, `PATHP_MODULE`, and `--request-permissions`. |
 | `Sources/App/Core/AppModule.swift` | The small `AppModule` protocol every module follows, plus a helper for the activation policy. |
 | `Sources/App/Core/AppCoordinator.swift` | Owns module enable state (`module.<id>.enabled`), the menu bar menu (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers`, `textext`, separator, `Config`, `Quit all`), standalone `#N` menubar status item pool (`isVisible` slot preservation), main menu, window/icon policy, and safe quitting. |
 | `Sources/App/Core/CoordinatorMenuLogic.swift` | Pure Foundation logic for popover row ordering (`menu.primaryModuleOrder`), menu `hide`/`show` visibility, and standalone `#N` menubar icon numbering/order (`menubarIcons.config`). |
@@ -46,7 +46,8 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 | `scripts/extract-changelog.py` | Lifts one version's section out of `docs/changelog.md` to become the release description. |
 | `build.sh` | Builds `pathp.app` for your own Mac's architecture, targeting macOS 11.0 or newer. |
 | `build-split.sh` | Builds both release bundles, `arm64` and `x86_64`, targeting macOS 11.0 or newer. |
-| `release.sh` | Checks versions match, runs the style check and tests, builds, packages the DMGs and `sha256sums.txt`, and can publish the release. |
+| `scripts/build-pkg.sh` | Builds the dual-mode `.pkg` (`Install pathp` and `Uninstall and Purge pathp`) around a split app bundle. |
+| `release.sh` | Checks versions match, runs the style check and tests, builds, packages DMGs, `.pkg`s and `sha256sums.txt`, and can publish the release. |
 
 ## Windows, the menu bar, and quitting
 
@@ -107,11 +108,11 @@ python3 scripts/check-style.py
 `papers` (`Sources/App/Modules/Papers/`) is a minimal `.darkAqua` blank grey live-Markdown scratchpad (`360x420` window):
 
 - **Live inline Markdown formatting:** `PapersStore` classifies headings (`#`-`######`), fenced code blocks, blockquotes, lists/task lists, horizontal rules, inline code, bold/italic/strikethrough, and links without altering the underlying plain Markdown text.
-- **Titlebar controls and persistence:** places a white-filled `save` button (`NSSavePanel` `.md` export) and the shared animated `15x10.5 pt` settings rectangle (`TitlebarRectToggleButton`) directly left of the titlebar pin button. Toggling the rectangle swaps in place to `papers settings` (**Hide from screen capture** via `NSWindow.sharingType = .none`, plus `Quit module`). Content and settings auto-save to `~/Library/Application Support/pathp/papers.json` (`0600` permissions).
+- **Titlebar controls and persistence:** places a `15x10.5 pt` vector export-tray `save` button (`NSSavePanel` `.md` export, flashing a confirmation checkmark on save) and the shared animated `15x10.5 pt` settings rectangle (`TitlebarRectToggleButton`) directly left of the titlebar pin button. Toggling the rectangle swaps in place to `papers settings` (**Hide from screen capture** via `NSWindow.sharingType = .none`, plus `Quit module`). Content and settings auto-save to `~/Library/Application Support/pathp/papers.json` (`0600` permissions).
 
 ## How textext works
 
-`textext` (`Sources/App/Modules/TextExt/`) is a compact `.darkAqua` screen-to-text OCR utility (`312x250` window):
+`textext` (`Sources/App/Modules/TextExt/`) is a compact `.darkAqua` screen-to-text OCR utility (`252x250` window):
 
 - **Global hotkey and capture pipeline:** registers a system-wide Carbon hotkey (`RegisterEventHotKey`, defaulting to `Shift+Cmd+2`) with conflict validation against `com.apple.symbolichotkeys` and reserved app keys (`TextExtLogic`), launches interactive `screencapture -i` into a temporary file cleaned up immediately, runs macOS `Vision` `VNRecognizeTextRequest` OCR, and writes the extracted text directly to `NSPasteboard.general`.
 - **Window UI:** provides a click-to-record shortcut configurator, `Reset`, manual `Capture region`, `Copy text`, a preview of the last extracted text, and `Quit module`.
@@ -190,7 +191,7 @@ Mount, unmount and rename events are observed through `NSWorkspace` notification
 
 The file browser sheet has its own Refresh button, which re-queries the device and reloads the listing in place. Because adbpull is pull-only, typing a Mac path in Origin or an Android path in Destination produces a clear status message instead of a confusing `adb` failure.
 
-**Maintain folder-structure**, the checkbox under Preserve timestamps, decides where a copied folder lands. On, the default, keeps the origin folder itself inside the destination, so copying `Music/newones` into `Desktop` produces `Desktop/newones` with its structure intact. Off pulls the folder contents into the destination without nesting, as described below. Single files land directly in the destination either way, and the choice is persisted as `adbpull.maintainFolderStructure`. Both `adbpull` and `adbpush` keep their layouts compact and suppress initial text-field autofocus on window open.
+**Maintain folder-structure**, the checkbox under Preserve timestamps, decides where a copied folder lands. On, the default, keeps the origin folder itself inside the destination, so copying `Music/newones` into `Desktop` produces `Desktop/newones` with its structure intact. Off pulls the folder contents into the destination without nesting, as described below. Single files land directly in the destination either way, and the choice is persisted as `adbpull.maintainFolderStructure`. Both `adbpull` and `adbpush` use compact `296 pt` wide layouts and suppress initial text-field autofocus on window open.
 
 ### Planning the pull, without nesting
 

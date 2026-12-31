@@ -4,13 +4,13 @@ Fixes for the problems people actually run into, roughly in the order they tend 
 
 ## macOS says pathp is damaged or cannot be opened
 
-The app is ad-hoc signed without Apple notarization, so macOS quarantines it on download. Strip the quarantine flag once:
+The app is ad-hoc signed without Apple notarization, so macOS quarantines DMG or Homebrew downloads. Use the `.pkg` installer (which strips quarantine automatically) or clear the flag manually once:
 
 ```bash
 xattr -cr /Applications/pathp.app
 ```
 
-If macOS still blocks it, delete the copy in `/Applications`, drag a fresh copy from the DMG (or reinstall with Homebrew), run `xattr -cr` again, and open it.
+If macOS still blocks it, run **Uninstall and Purge pathp** from the `.pkg` (or delete the copy in `/Applications`), reinstall via the `.pkg` or DMG, and open it.
 
 ## A module is missing from the menu bar
 
