@@ -21,8 +21,8 @@ if [ -z "${ARM_SHA}" ] || [ -z "${INTEL_SHA}" ]; then
     echo "sha256sums.txt not found. Run ./release.sh first or pass version, arm64 sha, and intel sha." >&2
     exit 1
   fi
-  ARM_SHA=$(awk -v f="pathp-${VERSION}-arm64.dmg" '$2 == f { print $1 }' sha256sums.txt)
-  INTEL_SHA=$(awk -v f="pathp-${VERSION}-intel.dmg" '$2 == f { print $1 }' sha256sums.txt)
+  ARM_SHA=$(awk -v f="pathp-${VERSION}-arm64.pkg" '$2 == f { print $1 }' sha256sums.txt)
+  INTEL_SHA=$(awk -v f="pathp-${VERSION}-intel.pkg" '$2 == f { print $1 }' sha256sums.txt)
 fi
 
 if [ -z "${ARM_SHA}" ] || [ -z "${INTEL_SHA}" ]; then
@@ -38,34 +38,37 @@ cask "pathp" do
   on_arm do
     sha256 "${ARM_SHA}"
 
-    url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-arm64.dmg"
+    url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-arm64.pkg"
+
+    pkg "pathp-#{version}-arm64.pkg"
   end
   on_intel do
     sha256 "${INTEL_SHA}"
 
-    url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-intel.dmg"
+    url "https://github.com/Unnidentified/pathp/releases/download/#{version}/pathp-#{version}-intel.pkg"
+
+    pkg "pathp-#{version}-intel.pkg"
   end
 
   name "pathp"
-  desc "Finder menu, adb transfers, dnsgate, squares, papers, textext, and arm64 byper"
+  desc "Finder menu, adb transfers, dnsgate, squares, paper, textext, and arm64 byper"
   homepage "https://github.com/Unnidentified/pathp"
 
   depends_on :macos
 
-  app "pathp.app"
-
-  uninstall quit: "com.gefaass.pathp"
+  uninstall quit:    "com.gefaass.pathp",
+            pkgutil: "com.gefaass.pathp.pkg.install",
+            delete:  "/Applications/pathp.app"
 
   zap trash: [
+    "~/.config/cfwarp",
     "~/Library/Application Support/pathp",
+    "~/Library/Containers/com.gefaass.pathp.ext",
     "~/Library/Preferences/com.gefaass.pathp.plist",
   ]
 
   caveats <<~EOS
-    pathp is ad-hoc signed (not notarized). If macOS blocks the first launch, run:
-      xattr -cr /Applications/pathp.app
-
-    To enable the Finder right-click menu:
+    To enable the Finder right-click menu if not active yet:
       System Settings > General > Login Items & Extensions > Finder Extensions > pathp
 
     For the bundled adbpull and adbpush windows, install Android Platform Tools if you do not have adb yet:

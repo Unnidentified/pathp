@@ -416,7 +416,9 @@ fi
 /usr/bin/pkill -KILL -f "${DAEMON_BIN}" >/dev/null 2>&1 || true
 /bin/rm -f "${DAEMON_PLIST}" "${DAEMON_BIN}" "${DAEMON_SHA}" "${DAEMON_SOCK}"
 
-# 5. Purge app bundle, user data, prefs, and receipts.
+# 5. Unregister bundle, purge app files, preferences, receipts, and saved TCC permissions.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "${APP}" >/dev/null 2>&1 || true
+
 if [ -n "${CONSOLE_USER}" ]; then
   run_as_console_user /usr/bin/defaults delete com.gefaass.pathp >/dev/null 2>&1 || true
   run_as_console_user /usr/bin/defaults delete com.gefaass.pathp.ext >/dev/null 2>&1 || true
@@ -437,6 +439,15 @@ if [ -n "${CONSOLE_HOME}" ] && [ -d "${CONSOLE_HOME}" ]; then
 fi
 
 /bin/rm -rf "${APP}"
+
+for svc in ScreenCapture Accessibility ListenEvent All; do
+  if [ -n "${CONSOLE_USER}" ]; then
+    run_as_console_user /usr/bin/tccutil reset "${svc}" com.gefaass.pathp >/dev/null 2>&1 || true
+    run_as_console_user /usr/bin/tccutil reset "${svc}" com.gefaass.pathp.ext >/dev/null 2>&1 || true
+  fi
+  /usr/bin/tccutil reset "${svc}" com.gefaass.pathp >/dev/null 2>&1 || true
+  /usr/bin/tccutil reset "${svc}" com.gefaass.pathp.ext >/dev/null 2>&1 || true
+done
 
 /usr/sbin/pkgutil --forget com.gefaass.pathp.pkg.install >/dev/null 2>&1 || true
 /usr/sbin/pkgutil --forget com.gefaass.pathp.pkg.uninstall >/dev/null 2>&1 || true
@@ -466,7 +477,7 @@ ul { padding-left: 18px; }
 <p>This installer includes two mutually exclusive actions on the next screen:</p>
 <ul>
   <li><strong>Install pathp</strong>: Installs <code>/Applications/pathp.app</code>, clears quarantine, configures the <code>dnsgate</code> root daemon,${BYPER_WELCOME} and registers and enables the Finder extension.</li>
-  <li><strong>Uninstall and Purge pathp</strong>: Cleanly deactivates running modules, disarms <code>byper</code> holds and owned lid-sleep state, unloads the <code>dnsgate</code> daemon and restores DNS, unregisters the Finder extension, and removes app files, preferences, and receipts.</li>
+  <li><strong>Uninstall and Purge pathp</strong>: Cleanly deactivates running modules, disarms <code>byper</code> holds and owned lid-sleep state, unloads the <code>dnsgate</code> daemon and restores DNS, unregisters the Finder extension, clears saved privacy permissions (such as Screen Recording), and removes app files, preferences, and receipts.</li>
 </ul>
 </body>
 </html>
@@ -511,7 +522,7 @@ cat > "${DIST_XML}" <<EOF
   <choice
     id="choice.uninstall"
     title="Uninstall and Purge pathp"
-    description="Select to deactivate running helpers and daemons, restore DNS and owned lid-sleep, and purge pathp completely. Uncheck to return to Install pathp."
+    description="Select to deactivate running helpers and daemons, restore DNS and owned lid-sleep, clear saved privacy permissions, and purge pathp completely. Uncheck to return to Install pathp."
     start_selected="false">
     <pkg-ref id="com.gefaass.pathp.pkg.uninstall"/>
   </choice>

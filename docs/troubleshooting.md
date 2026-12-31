@@ -4,17 +4,17 @@ Fixes for the problems people actually run into, roughly in the order they tend 
 
 ## macOS says pathp is damaged or cannot be opened
 
-The app is ad-hoc signed without Apple notarization, so macOS quarantines DMG or Homebrew downloads. Use the `.pkg` installer (which strips quarantine automatically) or clear the flag manually once:
+The app is ad-hoc signed without Apple notarization. Use the `.pkg` installer (which strips quarantine automatically), or clear the flag manually once on local builds or Homebrew installs:
 
 ```bash
 xattr -cr /Applications/pathp.app
 ```
 
-If macOS still blocks it, run **Uninstall and Purge pathp** from the `.pkg` (or delete the copy in `/Applications`), reinstall via the `.pkg` or DMG, and open it.
+If macOS still blocks it or permissions get stuck after upgrading, run **Uninstall and Purge pathp** from the `.pkg` (which also clears saved TCC permissions), then reinstall via the `.pkg`.
 
 ## A module is missing from the menu bar
 
-Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** list. Unchecking `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers` or `textext` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). If a module is checked but missing from the `pathp` popover, check whether it was toggled to `hide` in Config (click `show` to put it back in the popover), and click `open` beside its name to open the window directly (`close` hides the window without disabling the module). Check the box again if disabled to restore it with all saved paths and preferences intact.
+Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** list. Unchecking `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `paper` or `textext` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). If a module is checked but missing from the `pathp` popover, check whether it was toggled to `hide` in Config (click `show` to put it back in the popover), and click `open` beside its name to open the window directly (`close` hides the window without disabling the module). Check the box again if disabled to restore it with all saved paths and preferences intact.
 
 ## The right-click menu does not show up
 
@@ -53,7 +53,7 @@ The extension reads this file fresh on every right-click, so toggling a checkbox
 
 ## Start on login unchecks itself
 
-On macOS 13 and newer, registering a login item can fail if the app was launched from a DMG or from a translocated path instead of `/Applications/pathp.app`. Drag pathp into `/Applications`, run `xattr -cr /Applications/pathp.app`, relaunch it, and toggle Start on login again in the Config window.
+On macOS 13 and newer, registering a login item can fail if the app was launched from a translocated path outside `/Applications/pathp.app`. Install via the `.pkg` (or move `pathp.app` into `/Applications` and run `xattr -cr /Applications/pathp.app`), relaunch it, and toggle Start on login again in the Config window.
 
 ## Copy Contents prints "(no readable text files found)"
 
@@ -110,7 +110,7 @@ Click **Continue** if your destination filesystem accepts those names, as APFS a
 ## textext shortcut does not trigger or fails to capture
 
 - **Shortcut conflict or unavailable code:** Open `textext` from the menu bar and check its status line. If `Shift+Cmd+2` or your custom shortcut is taken by macOS or another app, click the shortcut box to record a different modifier+key combination, or click **Reset** to restore `Shift+Cmd+2`.
-- **Screen capture permission:** If interactive region selection fails or only captures the desktop wallpaper, ensure macOS Screen Recording access is allowed for `pathp.app` under **System Settings > Privacy & Security > Screen & System Audio Recording**.
+- **Screen capture permission:** If interactive region selection fails or only captures the desktop wallpaper, ensure macOS Screen Recording access is allowed for `pathp.app` under **System Settings > Privacy & Security > Screen & System Audio Recording**. After upgrading an ad-hoc build, run the `.pkg` **Uninstall and Purge pathp** option (or toggle `pathp` out and back in under Privacy & Security) so TCC refreshes its code signature.
 
 ## SHA-256 verification reports missing, extra or mismatched files
 

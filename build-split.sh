@@ -27,7 +27,7 @@ build_one() {
     "build-${ARCH}/src/Modules/Config" \
     "build-${ARCH}/src/Modules/DnsGate" \
     "build-${ARCH}/src/Modules/Squares" \
-    "build-${ARCH}/src/Modules/Papers" \
+    "build-${ARCH}/src/Modules/Paper" \
     "build-${ARCH}/src/Modules/TextExt"
   cp Sources/App/Core/*.swift "build-${ARCH}/src/Core/"
   cp Sources/App/Shared/Adb/*.swift "build-${ARCH}/src/Shared/Adb/"
@@ -38,7 +38,7 @@ build_one() {
   cp Sources/App/Modules/Config/*.swift "build-${ARCH}/src/Modules/Config/"
   cp Sources/App/Modules/DnsGate/*.swift "build-${ARCH}/src/Modules/DnsGate/"
   cp Sources/App/Modules/Squares/*.swift "build-${ARCH}/src/Modules/Squares/"
-  cp Sources/App/Modules/Papers/*.swift "build-${ARCH}/src/Modules/Papers/"
+  cp Sources/App/Modules/Paper/*.swift "build-${ARCH}/src/Modules/Paper/"
   cp Sources/App/Modules/TextExt/*.swift "build-${ARCH}/src/Modules/TextExt/"
 
   swiftc -target "$TARGET" -sdk "$SDK" -O -parse-as-library -module-name pathpExtension \
@@ -113,7 +113,7 @@ build_one() {
     "build-${ARCH}/src/Modules/Config/"*.swift \
     "build-${ARCH}/src/Modules/DnsGate/"*.swift \
     "build-${ARCH}/src/Modules/Squares/"*.swift \
-    "build-${ARCH}/src/Modules/Papers/"*.swift \
+    "build-${ARCH}/src/Modules/Paper/"*.swift \
     "build-${ARCH}/src/Modules/TextExt/"*.swift \
     ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
     -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security -framework Carbon -framework Vision \

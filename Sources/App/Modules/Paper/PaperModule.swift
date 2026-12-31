@@ -1,11 +1,11 @@
 import Cocoa
 import UniformTypeIdentifiers
 
-private final class PapersFlippedView: NSView {
+private final class PaperFlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-private final class PapersTitlebarContainerView: NSView {
+private final class PaperTitlebarContainerView: NSView {
     var onLayout: (() -> Void)?
 
     override func layout() {
@@ -14,10 +14,21 @@ private final class PapersTitlebarContainerView: NSView {
     }
 }
 
-// Sharp 15x10.5 pt white save button matching TitlebarRectToggleButton's dimensions.
-private final class PapersTitlebarSaveButton: NSView {
+// Sharp white-filled "save" button aligned beside TitlebarRectToggleButton.
+private final class PaperTitlebarSaveButton: NSView {
+    static let buttonSize = NSSize(width: 28.0, height: TitlebarRectToggleButton.rectSize.height)
+    static let visualInset = TitlebarRectToggleButton.visualInset
+
+    static func frame(rightEdgeX: CGFloat, centerY: CGFloat) -> NSRect {
+        let width = buttonSize.width + visualInset.x * 2.0
+        let height = buttonSize.height + visualInset.y * 2.0
+        let x = round(rightEdgeX - buttonSize.width - visualInset.x)
+        let y = round(centerY - height / 2.0)
+        return NSRect(x: x, y: y, width: width, height: height)
+    }
+
     private let bgLayer = CALayer()
-    private let glyphLayer = CAShapeLayer()
+    private let textLayer = CATextLayer()
     private var isSavedState = false
     private var isPressedInside = false
 
@@ -28,24 +39,21 @@ private final class PapersTitlebarSaveButton: NSView {
         wantsLayer = true
 
         bgLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        bgLayer.bounds = CGRect(origin: .zero, size: TitlebarRectToggleButton.rectSize)
+        bgLayer.bounds = CGRect(origin: .zero, size: Self.buttonSize)
         bgLayer.cornerRadius = 0
         bgLayer.backgroundColor = NSColor.white.cgColor
-
-        let ink = NSColor(srgbRed: 0x0b / 255.0, green: 0x0b / 255.0, blue: 0x0c / 255.0, alpha: 1).cgColor
-        glyphLayer.frame = bgLayer.bounds
-        glyphLayer.fillColor = NSColor.clear.cgColor
-        glyphLayer.strokeColor = ink
-        glyphLayer.lineWidth = 1.25
-        glyphLayer.lineCap = .round
-        glyphLayer.lineJoin = .round
-        bgLayer.addSublayer(glyphLayer)
-
         layer?.addSublayer(bgLayer)
+
+        textLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2.0
+        textLayer.alignmentMode = .center
+        textLayer.truncationMode = .none
+        textLayer.isWrapped = false
+        bgLayer.addSublayer(textLayer)
+
         setAccessibilityRole(.button)
         setAccessibilityLabel("Save Markdown")
         toolTip = "Export scratchpad as Markdown (.md)"
-        renderGlyph(saved: false, scale: 1.0)
+        renderState(saved: false, scale: 1.0)
     }
 
     @available(*, unavailable)
@@ -55,57 +63,55 @@ private final class PapersTitlebarSaveButton: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        textLayer.contentsScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+    }
+
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bgLayer.position = CGPoint(
-            x: TitlebarRectToggleButton.visualInset.x + TitlebarRectToggleButton.rectSize.width / 2.0,
-            y: TitlebarRectToggleButton.visualInset.y + TitlebarRectToggleButton.rectSize.height / 2.0
-        )
+        bgLayer.position = CGPoint(x: bounds.width / 2.0, y: bounds.height / 2.0)
+        if let attr = textLayer.string as? NSAttributedString {
+            let textSize = attr.size()
+            let box = bgLayer.bounds
+            // Lowercase "save"/"saved" sits below line midpoint; nudge +0.5pt up for optical centering.
+            let textY = round((box.height - textSize.height) * 0.5 * 2.0) / 2.0 + 0.5
+            textLayer.frame = CGRect(x: 0, y: textY, width: box.width, height: ceil(textSize.height))
+        }
         CATransaction.commit()
     }
 
     func setSaved(_ saved: Bool) {
         isSavedState = saved
         setAccessibilityValue(saved ? "Saved" : "Save")
-        renderGlyph(saved: saved, scale: isPressedInside ? 0.94 : 1.0)
+        renderState(saved: saved, scale: isPressedInside ? 0.94 : 1.0)
     }
 
-    private func renderGlyph(saved: Bool, scale: CGFloat) {
-        let path = CGMutablePath()
-        if saved {
-            path.move(to: CGPoint(x: 4.7, y: 5.2))
-            path.addLine(to: CGPoint(x: 6.7, y: 3.3))
-            path.addLine(to: CGPoint(x: 10.4, y: 7.4))
-        } else {
-            // Downward export arrow into bottom tray.
-            path.move(to: CGPoint(x: 7.5, y: 8.3))
-            path.addLine(to: CGPoint(x: 7.5, y: 4.3))
-            path.move(to: CGPoint(x: 5.4, y: 6.1))
-            path.addLine(to: CGPoint(x: 7.5, y: 4.1))
-            path.addLine(to: CGPoint(x: 9.6, y: 6.1))
-            path.move(to: CGPoint(x: 4.0, y: 3.9))
-            path.addLine(to: CGPoint(x: 4.0, y: 2.3))
-            path.addLine(to: CGPoint(x: 11.0, y: 2.3))
-            path.addLine(to: CGPoint(x: 11.0, y: 3.9))
-        }
-
+    private func renderState(saved: Bool, scale: CGFloat) {
+        let text = saved ? "saved" : "save"
+        let textColor = NSColor(srgbRed: 0x0b / 255.0, green: 0x0b / 255.0, blue: 0x0c / 255.0, alpha: 1)
+        let font = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
+        textLayer.string = NSAttributedString(
+            string: text,
+            attributes: [
+                .font: font,
+                .foregroundColor: textColor
+            ]
+        )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bgLayer.position = CGPoint(
-            x: TitlebarRectToggleButton.visualInset.x + TitlebarRectToggleButton.rectSize.width / 2.0,
-            y: TitlebarRectToggleButton.visualInset.y + TitlebarRectToggleButton.rectSize.height / 2.0
-        )
+        bgLayer.position = CGPoint(x: bounds.width / 2.0, y: bounds.height / 2.0)
         let appliedScale = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1.0 : scale
         bgLayer.transform = CATransform3DMakeScale(appliedScale, appliedScale, 1.0)
-        glyphLayer.path = path
         CATransaction.commit()
+        needsLayout = true
     }
 
     override func mouseDown(with event: NSEvent) {
         isPressedInside = true
-        renderGlyph(saved: isSavedState, scale: 0.94)
+        renderState(saved: isSavedState, scale: 0.94)
         guard let window = window else { return }
         while true {
             guard let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
@@ -113,11 +119,11 @@ private final class PapersTitlebarSaveButton: NSView {
             if next.type == .leftMouseDragged {
                 if inside != isPressedInside {
                     isPressedInside = inside
-                    renderGlyph(saved: isSavedState, scale: inside ? 0.94 : 1.0)
+                    renderState(saved: isSavedState, scale: inside ? 0.94 : 1.0)
                 }
             } else if next.type == .leftMouseUp {
                 isPressedInside = false
-                renderGlyph(saved: isSavedState, scale: 1.0)
+                renderState(saved: isSavedState, scale: 1.0)
                 if inside {
                     onActivated?()
                 }
@@ -128,10 +134,10 @@ private final class PapersTitlebarSaveButton: NSView {
 }
 
 // Titlebar accessory placed directly to the left of WindowPinHelper:
-// sharp 15x10.5 white save button + shared 15x10.5 animated settings rectangle.
-private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewController {
+// sharp white-filled "save" text button + shared 15x10.5 animated settings rectangle.
+private final class PaperTitlebarControlsController: NSTitlebarAccessoryViewController {
     private weak var targetWindow: NSWindow?
-    private let saveButton = PapersTitlebarSaveButton(frame: .zero)
+    private let saveButton = PaperTitlebarSaveButton(frame: .zero)
     private let settingsButton = TitlebarRectToggleButton(frame: .zero)
     private var isSettingsActive = false
     private var saveFlashWorkItem: DispatchWorkItem?
@@ -151,7 +157,7 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
     }
 
     override func loadView() {
-        let container = PapersTitlebarContainerView(frame: NSRect(x: 0, y: 0, width: 42, height: 32))
+        let container = PaperTitlebarContainerView(frame: NSRect(x: 0, y: 0, width: 62, height: 32))
         container.onLayout = { [weak self] in
             self?.layoutButtons()
         }
@@ -161,8 +167,8 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
         }
         container.addSubview(saveButton)
 
-        settingsButton.setAccessibilityLabel("papers settings")
-        settingsButton.toolTip = "Toggle papers settings"
+        settingsButton.setAccessibilityLabel("paper settings")
+        settingsButton.toolTip = "Toggle paper settings"
         settingsButton.activeAccessibilityValue = "Settings open"
         settingsButton.inactiveAccessibilityValue = "Editor open"
         settingsButton.onActivated = { [weak self] in
@@ -206,11 +212,11 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
 
         let settingsVisualX = round(rightEdge - TitlebarRectToggleButton.rectSize.width)
         let gap: CGFloat = 6
-        saveButton.frame = TitlebarRectToggleButton.frame(rightEdgeX: settingsVisualX - gap, centerY: centerY)
+        saveButton.frame = PaperTitlebarSaveButton.frame(rightEdgeX: settingsVisualX - gap, centerY: centerY)
     }
 }
 
-private final class PapersMarkdownTextView: NSTextView {
+private final class PaperMarkdownTextView: NSTextView {
     var onPastePlainText: (() -> Void)?
 
     override func paste(_ sender: Any?) {
@@ -224,23 +230,28 @@ private final class PapersMarkdownTextView: NSTextView {
     }
 }
 
-// Isolated papers module: minimal blank grey live-Markdown scratchpad with
+// Isolated paper module: minimal blank grey live-Markdown scratchpad with
 // titlebar save/settings buttons, 0600 auto-save, and screen-capture hiding.
-final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppModule {
-    let moduleId = "papers"
-    let menuTitle = "papers"
+final class PaperModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppModule {
+    let moduleId = "paper"
+    let menuTitle = "paper"
     var onWindowStateChanged: (() -> Void)?
 
-    private let store = PapersStore()
+    private let store = PaperStore()
     private var window: NSWindow?
-    private var titlebarControls: PapersTitlebarControlsController?
+    private var titlebarControls: PaperTitlebarControlsController?
     private var editorContainer: NSView!
     private var scrollView: NSScrollView!
-    private var textView: PapersMarkdownTextView!
+    private var textView: PaperMarkdownTextView!
     private var placeholderLabel: NSTextField!
-    private var settingsContainer: PapersFlippedView!
+    private var settingsContainer: PaperFlippedView!
     private var hideFromCaptureCheckbox: NSButton!
     private var quitButton: NSButton!
+
+    override init() {
+        PaperStore.migrateLegacyPapersUserDefaults()
+        super.init()
+    }
 
     private var isShowingSettings = false
     private var isApplyingMarkdownStyles = false
@@ -314,7 +325,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
             backing: .buffered,
             defer: false
         )
-        w.title = "papers"
+        w.title = "paper"
         w.appearance = NSAppearance(named: .darkAqua)
         w.backgroundColor = Self.surfaceColor
         w.titlebarAppearsTransparent = true
@@ -325,7 +336,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
 
         // Attach pin first (rightmost), then custom save + settings controls to its left.
         WindowPinHelper.attach(to: w, moduleId: moduleId)
-        let controls = PapersTitlebarControlsController(window: w)
+        let controls = PaperTitlebarControlsController(window: w)
         controls.onSaveClicked = { [weak self] in
             self?.exportMarkdownFile()
         }
@@ -360,7 +371,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
         sv.backgroundColor = Self.surfaceColor
         sv.borderType = .noBorder
 
-        let tv = PapersMarkdownTextView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let tv = PaperMarkdownTextView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         tv.isEditable = true
         tv.isSelectable = true
         tv.isRichText = true
@@ -401,7 +412,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
         self.placeholderLabel = placeholder
 
         // Settings container (toggled in place via titlebar rectangle)
-        let settingsView = PapersFlippedView(frame: root.bounds)
+        let settingsView = PaperFlippedView(frame: root.bounds)
         settingsView.autoresizingMask = [.width, .height]
         settingsView.wantsLayer = true
         settingsView.layer?.backgroundColor = Self.surfaceColor.cgColor
@@ -409,7 +420,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
         root.addSubview(settingsView)
         self.settingsContainer = settingsView
 
-        let title = NSTextField(labelWithString: "papers settings")
+        let title = NSTextField(labelWithString: "paper settings")
         title.font = .boldSystemFont(ofSize: 13)
         title.textColor = .labelColor
         title.frame = NSRect(x: 20, y: 18, width: 240, height: 18)
@@ -524,7 +535,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
         if fullRange.length > 0 {
             storage.setAttributes(bodyAttrs, range: fullRange)
 
-            let tokens = PapersMarkdownParser.parse(fullText)
+            let tokens = PaperMarkdownParser.parse(fullText)
             let syntaxColor = NSColor(white: 0.44, alpha: 1.0)
             let codeFont = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
             let codeColor = NSColor(srgbRed: 0.78, green: 0.92, blue: 1.0, alpha: 1.0)
@@ -677,7 +688,7 @@ final class PapersModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMod
         flushPendingSave()
         guard let w = window else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "papers.md"
+        panel.nameFieldStringValue = "paper.md"
         panel.canCreateDirectories = true
         if #available(macOS 12.0, *) {
             panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]

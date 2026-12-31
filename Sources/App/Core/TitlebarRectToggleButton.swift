@@ -1,7 +1,7 @@
 import Cocoa
 
 // Shared sharp 15x10.5 pt (30x21 px at 2x) animated rectangle toggle button used in
-// Config and papers titlebars beside WindowPinHelper.
+// Config and paper titlebars beside WindowPinHelper.
 final class TitlebarRectToggleButton: NSView {
     static let rectSize = NSSize(width: 15.0, height: 10.5)
     static let visualInset = NSPoint(x: 2.0, y: 5.0)
