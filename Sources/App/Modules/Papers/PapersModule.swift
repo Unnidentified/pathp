@@ -14,11 +14,124 @@ private final class PapersTitlebarContainerView: NSView {
     }
 }
 
+// Sharp 15x10.5 pt white save button matching TitlebarRectToggleButton's dimensions.
+private final class PapersTitlebarSaveButton: NSView {
+    private let bgLayer = CALayer()
+    private let glyphLayer = CAShapeLayer()
+    private var isSavedState = false
+    private var isPressedInside = false
+
+    var onActivated: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+
+        bgLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        bgLayer.bounds = CGRect(origin: .zero, size: TitlebarRectToggleButton.rectSize)
+        bgLayer.cornerRadius = 0
+        bgLayer.backgroundColor = NSColor.white.cgColor
+
+        let ink = NSColor(srgbRed: 0x0b / 255.0, green: 0x0b / 255.0, blue: 0x0c / 255.0, alpha: 1).cgColor
+        glyphLayer.frame = bgLayer.bounds
+        glyphLayer.fillColor = NSColor.clear.cgColor
+        glyphLayer.strokeColor = ink
+        glyphLayer.lineWidth = 1.25
+        glyphLayer.lineCap = .round
+        glyphLayer.lineJoin = .round
+        bgLayer.addSublayer(glyphLayer)
+
+        layer?.addSublayer(bgLayer)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("Save Markdown")
+        toolTip = "Export scratchpad as Markdown (.md)"
+        renderGlyph(saved: false, scale: 1.0)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bgLayer.position = CGPoint(
+            x: TitlebarRectToggleButton.visualInset.x + TitlebarRectToggleButton.rectSize.width / 2.0,
+            y: TitlebarRectToggleButton.visualInset.y + TitlebarRectToggleButton.rectSize.height / 2.0
+        )
+        CATransaction.commit()
+    }
+
+    func setSaved(_ saved: Bool) {
+        isSavedState = saved
+        setAccessibilityValue(saved ? "Saved" : "Save")
+        renderGlyph(saved: saved, scale: isPressedInside ? 0.94 : 1.0)
+    }
+
+    private func renderGlyph(saved: Bool, scale: CGFloat) {
+        let path = CGMutablePath()
+        if saved {
+            path.move(to: CGPoint(x: 4.7, y: 5.2))
+            path.addLine(to: CGPoint(x: 6.7, y: 3.3))
+            path.addLine(to: CGPoint(x: 10.4, y: 7.4))
+        } else {
+            // Downward export arrow into bottom tray.
+            path.move(to: CGPoint(x: 7.5, y: 8.3))
+            path.addLine(to: CGPoint(x: 7.5, y: 4.3))
+            path.move(to: CGPoint(x: 5.4, y: 6.1))
+            path.addLine(to: CGPoint(x: 7.5, y: 4.1))
+            path.addLine(to: CGPoint(x: 9.6, y: 6.1))
+            path.move(to: CGPoint(x: 4.0, y: 3.9))
+            path.addLine(to: CGPoint(x: 4.0, y: 2.3))
+            path.addLine(to: CGPoint(x: 11.0, y: 2.3))
+            path.addLine(to: CGPoint(x: 11.0, y: 3.9))
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bgLayer.position = CGPoint(
+            x: TitlebarRectToggleButton.visualInset.x + TitlebarRectToggleButton.rectSize.width / 2.0,
+            y: TitlebarRectToggleButton.visualInset.y + TitlebarRectToggleButton.rectSize.height / 2.0
+        )
+        let appliedScale = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1.0 : scale
+        bgLayer.transform = CATransform3DMakeScale(appliedScale, appliedScale, 1.0)
+        glyphLayer.path = path
+        CATransaction.commit()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isPressedInside = true
+        renderGlyph(saved: isSavedState, scale: 0.94)
+        guard let window = window else { return }
+        while true {
+            guard let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) else { break }
+            let inside = bounds.contains(convert(next.locationInWindow, from: nil))
+            if next.type == .leftMouseDragged {
+                if inside != isPressedInside {
+                    isPressedInside = inside
+                    renderGlyph(saved: isSavedState, scale: inside ? 0.94 : 1.0)
+                }
+            } else if next.type == .leftMouseUp {
+                isPressedInside = false
+                renderGlyph(saved: isSavedState, scale: 1.0)
+                if inside {
+                    onActivated?()
+                }
+                break
+            }
+        }
+    }
+}
+
 // Titlebar accessory placed directly to the left of WindowPinHelper:
-// sharp white-filled "save" button + shared 15x10.5 animated settings rectangle.
+// sharp 15x10.5 white save button + shared 15x10.5 animated settings rectangle.
 private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewController {
     private weak var targetWindow: NSWindow?
-    private let saveButton = NSButton(frame: .zero)
+    private let saveButton = PapersTitlebarSaveButton(frame: .zero)
     private let settingsButton = TitlebarRectToggleButton(frame: .zero)
     private var isSettingsActive = false
     private var saveFlashWorkItem: DispatchWorkItem?
@@ -38,23 +151,14 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
     }
 
     override func loadView() {
-        let container = PapersTitlebarContainerView(frame: NSRect(x: 0, y: 0, width: 64, height: 32))
+        let container = PapersTitlebarContainerView(frame: NSRect(x: 0, y: 0, width: 42, height: 32))
         container.onLayout = { [weak self] in
             self?.layoutButtons()
         }
 
-        saveButton.isBordered = false
-        saveButton.bezelStyle = .regularSquare
-        saveButton.setButtonType(.momentaryChange)
-        saveButton.refusesFirstResponder = true
-        saveButton.wantsLayer = true
-        saveButton.layer?.cornerRadius = 0
-        saveButton.layer?.backgroundColor = NSColor.white.cgColor
-        saveButton.target = self
-        saveButton.action = #selector(savePressed)
-        saveButton.toolTip = "Export scratchpad as Markdown (.md)"
-        saveButton.setAccessibilityLabel("Save Markdown")
-        setSaveTitle("save")
+        saveButton.onActivated = { [weak self] in
+            self?.onSaveClicked?()
+        }
         container.addSubview(saveButton)
 
         settingsButton.setAccessibilityLabel("papers settings")
@@ -82,23 +186,13 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
 
     func flashSaved() {
         saveFlashWorkItem?.cancel()
-        setSaveTitle("saved")
+        saveButton.setSaved(true)
         let item = DispatchWorkItem { [weak self] in
-            self?.setSaveTitle("save")
+            self?.saveButton.setSaved(false)
             self?.saveFlashWorkItem = nil
         }
         saveFlashWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: item)
-    }
-
-    private func setSaveTitle(_ text: String) {
-        saveButton.attributedTitle = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
-                .foregroundColor: NSColor(srgbRed: 0x0b / 255.0, green: 0x0b / 255.0, blue: 0x0c / 255.0, alpha: 1)
-            ]
-        )
     }
 
     private func layoutButtons() {
@@ -111,16 +205,8 @@ private final class PapersTitlebarControlsController: NSTitlebarAccessoryViewCon
         settingsButton.frame = TitlebarRectToggleButton.frame(rightEdgeX: rightEdge, centerY: centerY)
 
         let settingsVisualX = round(rightEdge - TitlebarRectToggleButton.rectSize.width)
-        let saveW: CGFloat = 38
-        let saveH: CGFloat = 15
         let gap: CGFloat = 6
-        let saveX = round(settingsVisualX - gap - saveW)
-        let saveY = round(centerY - saveH / 2)
-        saveButton.frame = NSRect(x: saveX, y: saveY, width: saveW, height: saveH)
-    }
-
-    @objc private func savePressed() {
-        onSaveClicked?()
+        saveButton.frame = TitlebarRectToggleButton.frame(rightEdgeX: settingsVisualX - gap, centerY: centerY)
     }
 }
 
