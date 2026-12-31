@@ -279,19 +279,10 @@ PLIST
   fi
 fi
 
-# 4. Enable FinderSync extension and pre-request Screen Recording access for textext
-#    in the active console user session.
+# 4. Enable FinderSync extension in the active console user session.
 if [ -n "${CONSOLE_USER}" ] && [ -n "${CONSOLE_UID}" ]; then
   run_as_console_user /usr/bin/pluginkit -a "${APP}/Contents/PlugIns/pathp.appex" >/dev/null 2>&1 || true
   run_as_console_user /usr/bin/pluginkit -e use -i com.gefaass.pathp.ext >/dev/null 2>&1 || true
-
-  run_as_console_user "${APP}/Contents/MacOS/pathp" --request-permissions >/dev/null 2>&1 &
-  PERM_PID=$!
-  for _ in $(/usr/bin/seq 1 30); do
-    /bin/kill -0 "${PERM_PID}" >/dev/null 2>&1 || break
-    /bin/sleep 0.1
-  done
-  /bin/kill -TERM "${PERM_PID}" >/dev/null 2>&1 || true
 fi
 
 exit 0
@@ -425,13 +416,11 @@ fi
 /usr/bin/pkill -KILL -f "${DAEMON_BIN}" >/dev/null 2>&1 || true
 /bin/rm -f "${DAEMON_PLIST}" "${DAEMON_BIN}" "${DAEMON_SHA}" "${DAEMON_SOCK}"
 
-# 5. Reset Screen Recording TCC, purge app bundle, user data, prefs, and receipts.
+# 5. Purge app bundle, user data, prefs, and receipts.
 if [ -n "${CONSOLE_USER}" ]; then
-  run_as_console_user /usr/bin/tccutil reset ScreenCapture com.gefaass.pathp >/dev/null 2>&1 || true
   run_as_console_user /usr/bin/defaults delete com.gefaass.pathp >/dev/null 2>&1 || true
   run_as_console_user /usr/bin/defaults delete com.gefaass.pathp.ext >/dev/null 2>&1 || true
 fi
-/usr/bin/tccutil reset ScreenCapture com.gefaass.pathp >/dev/null 2>&1 || true
 
 if [ -n "${CONSOLE_HOME}" ] && [ -d "${CONSOLE_HOME}" ]; then
   /bin/rm -rf \
@@ -476,8 +465,8 @@ ul { padding-left: 18px; }
 <h2>pathp ${VERSION} (${ARCH_LABEL})</h2>
 <p>This installer includes two mutually exclusive actions on the next screen:</p>
 <ul>
-  <li><strong>Install pathp</strong>: Installs <code>/Applications/pathp.app</code>, clears quarantine, configures the <code>dnsgate</code> root daemon,${BYPER_WELCOME} enables the Finder extension, and requests Screen Recording access for <code>textext</code> up front.</li>
-  <li><strong>Uninstall and Purge pathp</strong>: Cleanly deactivates running modules, disarms <code>byper</code> holds and owned lid-sleep state, unloads the <code>dnsgate</code> daemon and restores DNS, unregisters the Finder extension, resets Screen Recording permission, and removes app files, preferences, and receipts.</li>
+  <li><strong>Install pathp</strong>: Installs <code>/Applications/pathp.app</code>, clears quarantine, configures the <code>dnsgate</code> root daemon,${BYPER_WELCOME} and registers and enables the Finder extension.</li>
+  <li><strong>Uninstall and Purge pathp</strong>: Cleanly deactivates running modules, disarms <code>byper</code> holds and owned lid-sleep state, unloads the <code>dnsgate</code> daemon and restores DNS, unregisters the Finder extension, and removes app files, preferences, and receipts.</li>
 </ul>
 </body>
 </html>
@@ -513,7 +502,7 @@ cat > "${DIST_XML}" <<EOF
   <choice
     id="choice.install"
     title="Install pathp"
-    description="Installs pathp.app, dnsgate LaunchDaemon,${BYPER_DESC} Finder extension, and requests Screen Recording access up front."
+    description="Installs pathp.app, dnsgate LaunchDaemon,${BYPER_DESC} and Finder extension."
     start_selected="true"
     selected="!choices['choice.uninstall'].selected"
     enabled="!choices['choice.uninstall'].selected">

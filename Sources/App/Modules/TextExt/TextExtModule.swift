@@ -36,7 +36,7 @@ private func textExtHotKeyHandler(
 
 // Isolated textext module: system-wide Carbon hotkey (default Shift+Cmd+2) ->
 // interactive screencapture -> macOS Vision OCR -> NSPasteboard.general.
-final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
+final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppModule {
     static let hotKeySignature: OSType = 0x5054_5854 // 'PTXT'
     private static let hotKeyId: UInt32 = 1
     private static let surfaceColor = NSColor(srgbRed: 0.125, green: 0.125, blue: 0.133, alpha: 1.0)
@@ -63,6 +63,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
     private var isRecordingShortcut = false
     private var recordKeyMonitor: Any?
     private var recordMouseMonitor: Any?
+    private let captureQueue = DispatchQueue(label: "com.gefaass.pathp.textext.capture", qos: .userInteractive)
 
     private var currentShortcut: TextExtShortcut = .defaultShortcut
     private var lastExtractedText = ""
@@ -90,12 +91,14 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         currentShortcut = TextExtLogic.loadShortcut()
         installHotKeyEventHandlerIfNeeded()
         _ = registerHotKey(currentShortcut)
+        warmUpOCRInBackground()
     }
 
     func enableModule() {
         currentShortcut = TextExtLogic.loadShortcut()
         installHotKeyEventHandlerIfNeeded()
         _ = registerHotKey(currentShortcut)
+        warmUpOCRInBackground()
         onWindowStateChanged?()
     }
 
@@ -113,6 +116,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         if !isHotkeyRegistered {
             _ = registerHotKey(currentShortcut)
         }
+        warmUpOCRInBackground()
         if let existing = window {
             WindowPinHelper.sync(window: existing, moduleId: moduleId)
             syncUI()
@@ -295,8 +299,15 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         sv.borderType = .noBorder
 
         let tv = NSTextView(frame: NSRect(origin: .zero, size: sv.bounds.size))
-        tv.isEditable = false
+        tv.isEditable = true
         tv.isSelectable = true
+        tv.allowsUndo = true
+        tv.isRichText = false
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        tv.isAutomaticTextReplacementEnabled = false
+        tv.isAutomaticSpellingCorrectionEnabled = false
+        tv.insertionPointColor = .white
         tv.drawsBackground = true
         tv.backgroundColor = Self.boxColor
         tv.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
@@ -305,6 +316,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.textContainer?.widthTracksTextView = true
+        tv.delegate = self
         sv.documentView = tv
         previewBox.addSubview(sv)
         self.previewTextView = tv
@@ -360,8 +372,23 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
         statusLabel.stringValue = statusMessage
         statusLabel.textColor = statusIsError ? .systemOrange : .secondaryLabelColor
 
-        previewTextView.string = lastExtractedText
+        if previewTextView.string != lastExtractedText {
+            previewTextView.string = lastExtractedText
+        }
         previewPlaceholder.isHidden = !lastExtractedText.isEmpty
+    }
+
+    func textDidChange(_ notification: Notification) {
+        guard (notification.object as? NSTextView) === previewTextView else { return }
+        lastExtractedText = previewTextView.string
+        previewPlaceholder.isHidden = !lastExtractedText.isEmpty
+        copyPreviewButton.isEnabled = !lastExtractedText.isEmpty
+    }
+
+    private func warmUpOCRInBackground() {
+        DispatchQueue.global(qos: .utility).async {
+            TextExtOCR.warmUpIfNeeded()
+        }
     }
 
     // MARK: - Shortcut Recording
@@ -513,7 +540,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
             .appendingPathComponent("pathp-textext-\(UUID().uuidString).png")
         let tempURL = URL(fileURLWithPath: tempPath)
 
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        captureQueue.async { [weak self] in
             defer {
                 try? FileManager.default.removeItem(at: tempURL)
             }
@@ -521,6 +548,9 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
             proc.arguments = ["-i", "-x", tempPath]
+            proc.standardInput = FileHandle.nullDevice
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
 
             do {
                 try proc.run()
@@ -542,6 +572,14 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
                     self.finishCapture(text: nil, status: idleMsg, isError: false)
                 }
                 return
+            }
+
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.statusMessage = "Reading text..."
+                self.statusIsError = false
+                self.statusLabel?.stringValue = self.statusMessage
+                self.statusLabel?.textColor = .secondaryLabelColor
             }
 
             guard let src = CGImageSourceCreateWithURL(tempURL as CFURL, nil),
@@ -589,11 +627,13 @@ final class TextExtModule: NSObject, NSWindowDelegate, AppModule {
     }
 
     @objc private func copyPreviewClicked() {
-        guard !lastExtractedText.isEmpty else { return }
+        let text = previewTextView?.string ?? lastExtractedText
+        lastExtractedText = text
+        guard !text.isEmpty else { return }
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(lastExtractedText, forType: .string)
-        statusMessage = "Copied \(lastExtractedText.count) chars to clipboard"
+        pb.setString(text, forType: .string)
+        statusMessage = "Copied \(text.count) chars to clipboard"
         statusIsError = false
         syncUI()
     }

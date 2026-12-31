@@ -45,9 +45,20 @@ jobs:
           }
           package pathp-arm.app "pathp-${version}-arm64.dmg"
           package pathp-intel.app "pathp-${version}-intel.dmg"
-          shasum -a 256 "pathp-${version}-arm64.dmg" "pathp-${version}-intel.dmg" > sha256sums.txt
+          ./scripts/build-pkg.sh pathp-arm.app "pathp-${version}-arm64.pkg" "$version"
+          ./scripts/build-pkg.sh pathp-intel.app "pathp-${version}-intel.pkg" "$version"
+          shasum -a 256 \
+            "pathp-${version}-arm64.dmg" \
+            "pathp-${version}-intel.dmg" \
+            "pathp-${version}-arm64.pkg" \
+            "pathp-${version}-intel.pkg" > sha256sums.txt
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          ls -lh "pathp-${version}-arm64.dmg" "pathp-${version}-intel.dmg" sha256sums.txt
+          ls -lh \
+            "pathp-${version}-arm64.dmg" \
+            "pathp-${version}-intel.dmg" \
+            "pathp-${version}-arm64.pkg" \
+            "pathp-${version}-intel.pkg" \
+            sha256sums.txt
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -55,6 +66,8 @@ jobs:
           path: |
             pathp-${{ steps.build.outputs.version }}-arm64.dmg
             pathp-${{ steps.build.outputs.version }}-intel.dmg
+            pathp-${{ steps.build.outputs.version }}-arm64.pkg
+            pathp-${{ steps.build.outputs.version }}-intel.pkg
             sha256sums.txt
       - name: Publish release
         if: inputs.release
@@ -68,6 +81,8 @@ jobs:
               gh release create "$v" \
                 "pathp-${v}-arm64.dmg" \
                 "pathp-${v}-intel.dmg" \
+                "pathp-${v}-arm64.pkg" \
+                "pathp-${v}-intel.pkg" \
                 sha256sums.txt \
                 --title "$v" \
                 --notes-file "$notes_file"
@@ -75,6 +90,8 @@ jobs:
               gh release create "$v" \
                 "pathp-${v}-arm64.dmg" \
                 "pathp-${v}-intel.dmg" \
+                "pathp-${v}-arm64.pkg" \
+                "pathp-${v}-intel.pkg" \
                 sha256sums.txt \
                 --title "$v" \
                 --notes-file "$notes_file" \
@@ -84,6 +101,8 @@ jobs:
             gh release create "$v" \
               "pathp-${v}-arm64.dmg" \
               "pathp-${v}-intel.dmg" \
+              "pathp-${v}-arm64.pkg" \
+              "pathp-${v}-intel.pkg" \
               sha256sums.txt \
               --title "$v" \
               --generate-notes

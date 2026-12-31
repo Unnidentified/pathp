@@ -14,7 +14,7 @@ If macOS still blocks it, run **Uninstall and Purge pathp** from the `.pkg` (or 
 
 ## A module is missing from the menu bar
 
-Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** grid. Unchecking `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers` or `textext` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). If a module is checked but missing from the `pathp` popover, check whether it was toggled to `hide` in Config (click `show` to put it back in the popover), and click `open` beside its name to open the window directly (`close` hides the window without disabling the module). Check the box again if disabled to restore it with all saved paths and preferences intact.
+Open **Config** from the menu bar (or click `pathp.app` in Applications) and check the **Modules** list. Unchecking `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers` or `textext` removes it from the menu bar, closes its window and stops its background work (and for `pathcop`, removes the Finder right-click items immediately). If a module is checked but missing from the `pathp` popover, check whether it was toggled to `hide` in Config (click `show` to put it back in the popover), and click `open` beside its name to open the window directly (`close` hides the window without disabling the module). Check the box again if disabled to restore it with all saved paths and preferences intact.
 
 ## The right-click menu does not show up
 

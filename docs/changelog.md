@@ -4,6 +4,19 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
+## 2.6.1-rc1
+
+#### app:
+- Removed the up-front Screen Recording capture prompt from the `.pkg` installer and uninstaller ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text` ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Pre-warmed `Vision` `VNRecognizeTextRequest` in the background on `textext` activation, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Replaced `dnsgate` release screenshots showing a real NextDNS profile ID with an active `abc123` / `MyMac` capture and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226))
+
+#### repo:
+* fix: remove pkg capture prompt, sanitize screenshots, and refine textext by @Unnidentified in [#226](https://github.com/Unnidentified/pathp/pull/226)
+
+> Full Changelog: [2.6...2.6.1-rc1](https://github.com/Unnidentified/pathp/compare/2.6...2.6.1-rc1)
+
 ## 2.6
 
 #### app:
@@ -11,7 +24,7 @@ From 2.2 onwards, each entry is written in the release description template from
 - Replaced `papers`'s text `save` button with a compact `15x10.5 pt` vector export-tray titlebar button matching `TitlebarRectToggleButton` ([#220](https://github.com/Unnidentified/pathp/pull/220))
 - Slimmed `textext` window width from `312 pt` to `252 pt` ([#221](https://github.com/Unnidentified/pathp/pull/221))
 - Slimmed `adbpull` and `adbpush` window widths from `340 pt` to `296 pt` ([#222](https://github.com/Unnidentified/pathp/pull/222))
-- Added dual-mode `.pkg` installers (`pathp-2.6-arm64.pkg` and `pathp-2.6-intel.pkg`) alongside the DMGs with one-shot setup (`dnsgate` daemon, `arm64` `byper` SUID CLI, Finder extension registration, quarantine removal, and up-front Screen Recording access prompt) plus a mutually exclusive **Uninstall and Purge pathp** mode that cleanly deactivates live daemons, holds, and extensions before removing files and receipts ([#223](https://github.com/Unnidentified/pathp/pull/223))
+- Added dual-mode `.pkg` installers (`pathp-2.6-arm64.pkg` and `pathp-2.6-intel.pkg`) alongside the DMGs with one-shot setup (`dnsgate` daemon, `arm64` `byper` SUID CLI, Finder extension registration, and quarantine removal) plus a mutually exclusive **Uninstall and Purge pathp** mode that cleanly deactivates live daemons, holds, and extensions before removing files and receipts ([#223](https://github.com/Unnidentified/pathp/pull/223))
 - Renamed `paper` to `squares`, preserving existing clipboard history and settings by migrating `paper.json` and `module.paper.*` preferences automatically ([#190](https://github.com/Unnidentified/pathp/pull/190))
 - Added the `papers` live-Markdown scratchpad module with real-time inline formatting, titlebar `save` (`.md` export) and animated `15x10.5 pt` settings toggle (`TitlebarRectToggleButton`), `Hide from screen capture`, and `0600` local auto-save ([#192](https://github.com/Unnidentified/pathp/pull/192), [#211](https://github.com/Unnidentified/pathp/pull/211))
 - Added the `textext` screen-to-text OCR module with a configurable global hotkey (default `Shift+Cmd+2`), interactive region capture, automatic `Vision` OCR clipboard copy, and extracted text preview ([#194](https://github.com/Unnidentified/pathp/pull/194))

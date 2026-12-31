@@ -233,6 +233,33 @@ enum TextExtLogic {
 }
 
 enum TextExtOCR {
+    private static let warmLock = NSLock()
+    private static var hasWarmedUp = false
+
+    static func warmUpIfNeeded() {
+        warmLock.lock()
+        if hasWarmedUp {
+            warmLock.unlock()
+            return
+        }
+        hasWarmedUp = true
+        warmLock.unlock()
+
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: 32,
+            height: 16,
+            bitsPerComponent: 8,
+            bytesPerRow: 128,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let img = ctx.makeImage() else {
+            return
+        }
+        _ = try? recognizeText(in: img)
+    }
+
     static func recognizeText(in cgImage: CGImage) throws -> String {
         var recognizedLines: [String] = []
         var requestError: Error?

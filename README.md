@@ -16,7 +16,7 @@
 
 `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers`, `textext`, and `Config` open from pathp's menu bar dropdown (with draggable row order, running indicator checkmarks, and `Quit all` at the bottom). `byper` appears in **Config > Modules** and uses its own separate battery pill on the menu bar (disabled as `Apple Silicon only` on Intel Macs). Each module window has a titlebar stay-on-top pin icon and its own quit button (`Quit adbpull` / `Quit adbpush` / `Quit pathcop` / `Quit module`), while the power button inside `byper`'s popover disables only `byper`. The app icon defaults to `Light` (with `Auto` and `Dark` options), and the narrow single-column `Config` window includes `Modules` (`open`/`close` and `hide`/`show` controls), a `15x10.5 pt` titlebar toggle for standalone `#1`/`#2`/`#3` menubar icons, `App icon`, and `Start on login`.
 
-Minimum requirements: macOS 11.0+ on Apple Silicon (`arm64`) or Intel (`x86_64`). Use the `.pkg` installer/uninstaller from [Releases](https://github.com/Unnidentified/pathp/releases/latest) for one-shot setup of permissions, `dnsgate`, `byper`, and Finder integration (or clean full uninstall), or install from `.dmg` / Homebrew below.
+Minimum requirements: macOS 11.0+ on Apple Silicon (`arm64`) or Intel (`x86_64`). Use the `.pkg` installer/uninstaller from [Releases](https://github.com/Unnidentified/pathp/releases/latest) for one-shot setup of `dnsgate`, `byper`, Finder integration, and quarantine removal (or clean full uninstall), or install from `.dmg` / Homebrew below.
 
 ### Install with Homebrew
 

@@ -10,7 +10,7 @@ The modules are adbpull, the pull-only Android transfer window; adbpush, the pus
 
 | File | What it does |
 |---|---|
-| `Sources/App/main.swift` | Starts the app, wires modules into `AppCoordinator`, and handles `--module <id>`, `PATHP_MODULE`, and `--request-permissions`. |
+| `Sources/App/main.swift` | Starts the app, wires modules into `AppCoordinator`, and handles `--module <id>` / `PATHP_MODULE`. |
 | `Sources/App/Core/AppModule.swift` | The small `AppModule` protocol every module follows, plus a helper for the activation policy. |
 | `Sources/App/Core/AppCoordinator.swift` | Owns module enable state (`module.<id>.enabled`), the menu bar menu (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers`, `textext`, separator, `Config`, `Quit all`), standalone `#N` menubar status item pool (`isVisible` slot preservation), main menu, window/icon policy, and safe quitting. |
 | `Sources/App/Core/CoordinatorMenuLogic.swift` | Pure Foundation logic for popover row ordering (`menu.primaryModuleOrder`), menu `hide`/`show` visibility, and standalone `#N` menubar icon numbering/order (`menubarIcons.config`). |
@@ -114,8 +114,8 @@ python3 scripts/check-style.py
 
 `textext` (`Sources/App/Modules/TextExt/`) is a compact `.darkAqua` screen-to-text OCR utility (`252x250` window):
 
-- **Global hotkey and capture pipeline:** registers a system-wide Carbon hotkey (`RegisterEventHotKey`, defaulting to `Shift+Cmd+2`) with conflict validation against `com.apple.symbolichotkeys` and reserved app keys (`TextExtLogic`), launches interactive `screencapture -i` into a temporary file cleaned up immediately, runs macOS `Vision` `VNRecognizeTextRequest` OCR, and writes the extracted text directly to `NSPasteboard.general`.
-- **Window UI:** provides a click-to-record shortcut configurator, `Reset`, manual `Capture region`, `Copy text`, a preview of the last extracted text, and `Quit module`.
+- **Global hotkey and capture pipeline:** registers a system-wide Carbon hotkey (`RegisterEventHotKey`, defaulting to `Shift+Cmd+2`) with conflict validation against `com.apple.symbolichotkeys` and reserved app keys (`TextExtLogic`), pre-warms `Vision` `VNRecognizeTextRequest` once in the background (`warmUpIfNeeded`), launches interactive `screencapture -i` into a temporary file cleaned up immediately, runs macOS `Vision` OCR, and writes the extracted text directly to `NSPasteboard.general`.
+- **Window UI:** provides a click-to-record shortcut configurator, `Reset`, manual `Capture region`, `Copy text`, an editable text view of the extracted text (so edits copy straight back out with `Copy text`), and `Quit module`.
 
 ## The adaptive app icon
 
