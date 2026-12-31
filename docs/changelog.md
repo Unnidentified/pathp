@@ -4,6 +4,19 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
+## 2.6.1-rc1
+
+#### app:
+- Removed the up-front Screen Recording capture prompt from the `.pkg` installer and uninstaller ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text` ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Pre-warmed `Vision` `VNRecognizeTextRequest` in the background on `textext` activation, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Replaced `dnsgate` release screenshots showing a real NextDNS profile ID with an active `abc123` / `MyMac` capture and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226))
+
+#### repo:
+* fix: remove pkg capture prompt, sanitize screenshots, and refine textext by @Unnidentified in [#226](https://github.com/Unnidentified/pathp/pull/226)
+
+> Full Changelog: [2.6...2.6.1-rc1](https://github.com/Unnidentified/pathp/compare/2.6...2.6.1-rc1)
+
 ## 2.6
 
 #### app:
