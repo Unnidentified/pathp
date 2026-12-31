@@ -114,7 +114,7 @@ python3 scripts/check-style.py
 
 `textext` (`Sources/App/Modules/TextExt/`) is a compact `.darkAqua` screen-to-text OCR utility (`252x250` window):
 
-- **Global hotkey and capture pipeline:** registers a system-wide Carbon hotkey (`RegisterEventHotKey`, defaulting to `Shift+Cmd+2`) with conflict validation against `com.apple.symbolichotkeys` and reserved app keys (`TextExtLogic`), pre-warms `Vision` `VNRecognizeTextRequest` once in the background (`warmUpIfNeeded`), launches interactive `screencapture -i` into a temporary file cleaned up immediately, runs macOS `Vision` OCR, and writes the extracted text directly to `NSPasteboard.general`.
+- **Global hotkey and capture pipeline:** registers a system-wide Carbon hotkey (`RegisterEventHotKey`, defaulting to `Shift+Cmd+2`) with conflict validation against `com.apple.symbolichotkeys` and reserved app keys (`TextExtLogic`), pre-warms `Vision` `VNRecognizeTextRequest` once at launch on `.userInitiated` QoS with a synthetic text bitmap (`warmUpIfNeeded`) so both text detection and Stage 2 recognition/language models compile early, launches interactive `screencapture -i` into a temporary file cleaned up immediately, displays a thin titlebar progress bar (`TitlebarLoadingController`) alongside `Reading text...` while `Vision` OCR runs, and writes the extracted text directly to `NSPasteboard.general`.
 - **Window UI:** provides a click-to-record shortcut configurator, `Reset`, manual `Capture region`, `Copy text`, an editable text view of the extracted text (so edits copy straight back out with `Copy text`), and `Quit module`.
 
 ## The adaptive app icon

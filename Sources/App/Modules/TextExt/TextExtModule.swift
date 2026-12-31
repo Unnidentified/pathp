@@ -47,6 +47,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
     var onWindowStateChanged: (() -> Void)?
 
     private var window: NSWindow?
+    private var loadingBarController: TitlebarLoadingController?
     private var shortcutButton: NSButton!
     private var resetButton: NSButton!
     private var statusLabel: NSTextField!
@@ -60,6 +61,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
     private var eventHandlerRef: EventHandlerRef?
     private var isHotkeyRegistered = false
     private var isCapturing = false
+    private var captureGeneration: UInt64 = 0
     private var isRecordingShortcut = false
     private var recordKeyMonitor: Any?
     private var recordMouseMonitor: Any?
@@ -103,6 +105,9 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
     }
 
     func disableModule() {
+        captureGeneration &+= 1
+        isCapturing = false
+        loadingBarController?.cancelImmediate()
         stopRecordingShortcut(restorePrevious: false)
         unregisterHotKey()
         window?.orderOut(nil)
@@ -131,6 +136,9 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
 
     func stopForAppTermination(isSystemShutdown: Bool) {
         _ = isSystemShutdown
+        captureGeneration &+= 1
+        isCapturing = false
+        loadingBarController?.cancelImmediate()
         stopRecordingShortcut(restorePrevious: false)
         unregisterHotKey()
     }
@@ -223,6 +231,9 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
         w.isReleasedWhenClosed = false
         w.delegate = self
         WindowPinHelper.attach(to: w, moduleId: moduleId)
+        let barController = TitlebarLoadingController(trackWidth: 48, containerWidth: 56)
+        w.addTitlebarAccessoryViewController(barController)
+        self.loadingBarController = barController
         w.center()
 
         let root = TextExtFlippedView(frame: NSRect(x: 0, y: 0, width: width, height: height))
@@ -386,7 +397,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
     }
 
     private func warmUpOCRInBackground() {
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .userInitiated).async {
             TextExtOCR.warmUpIfNeeded()
         }
     }
@@ -531,6 +542,8 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
 
     func triggerCapture() {
         guard !isCapturing else { return }
+        captureGeneration &+= 1
+        let gen = captureGeneration
         isCapturing = true
         statusMessage = "Select a screen region..."
         statusIsError = false
@@ -557,7 +570,8 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
                 proc.waitUntilExit()
             } catch {
                 DispatchQueue.main.async {
-                    self?.finishCapture(text: nil, status: "Failed to launch screencapture", isError: true)
+                    guard let self = self, self.captureGeneration == gen else { return }
+                    self.finishCapture(text: nil, status: "Failed to launch screencapture", isError: true)
                 }
                 return
             }
@@ -565,7 +579,7 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
             guard proc.terminationStatus == 0,
                   FileManager.default.fileExists(atPath: tempPath) else {
                 DispatchQueue.main.async {
-                    guard let self = self else { return }
+                    guard let self = self, self.captureGeneration == gen else { return }
                     let idleMsg = self.isHotkeyRegistered
                         ? "Global shortcut active (\(self.currentShortcut.displayString))"
                         : "Capture cancelled"
@@ -575,17 +589,18 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
             }
 
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.captureGeneration == gen else { return }
                 self.statusMessage = "Reading text..."
                 self.statusIsError = false
                 self.statusLabel?.stringValue = self.statusMessage
                 self.statusLabel?.textColor = .secondaryLabelColor
+                self.loadingBarController?.beginLoading()
             }
 
             guard let src = CGImageSourceCreateWithURL(tempURL as CFURL, nil),
                   let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
                 DispatchQueue.main.async {
-                    self?.finishCapture(text: nil, status: "Unable to read captured image", isError: true)
+                    self?.completeCapture(generation: gen, text: nil, status: "Unable to read captured image", isError: true)
                 }
                 return
             }
@@ -594,14 +609,15 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
                 let text = try TextExtOCR.recognizeText(in: cgImage)
                 DispatchQueue.main.async {
                     if text.isEmpty {
-                        self?.finishCapture(text: nil, status: "No text detected in selection", isError: false)
+                        self?.completeCapture(generation: gen, text: nil, status: "No text detected in selection", isError: false)
                     } else {
                         let pb = NSPasteboard.general
                         pb.clearContents()
                         pb.setString(text, forType: .string)
                         let lineCount = text.components(separatedBy: .newlines).count
                         let charCount = text.count
-                        self?.finishCapture(
+                        self?.completeCapture(
+                            generation: gen,
                             text: text,
                             status: "Copied \(charCount) chars (\(lineCount) line\(lineCount == 1 ? "" : "s"))",
                             isError: false
@@ -610,9 +626,22 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self?.finishCapture(text: nil, status: "OCR failed: \(error.localizedDescription)", isError: true)
+                    self?.completeCapture(generation: gen, text: nil, status: "OCR failed: \(error.localizedDescription)", isError: true)
                 }
             }
+        }
+    }
+
+    private func completeCapture(generation gen: UInt64, text: String?, status: String, isError: Bool) {
+        guard captureGeneration == gen else { return }
+        let finish = { [weak self] in
+            guard let self = self, self.captureGeneration == gen else { return }
+            self.finishCapture(text: text, status: status, isError: isError)
+        }
+        if let bar = loadingBarController {
+            bar.completeAndHide(completion: finish)
+        } else {
+            finish()
         }
     }
 
@@ -639,6 +668,9 @@ final class TextExtModule: NSObject, NSWindowDelegate, NSTextViewDelegate, AppMo
     }
 
     @objc private func quitModuleOnly() {
+        captureGeneration &+= 1
+        isCapturing = false
+        loadingBarController?.cancelImmediate()
         stopRecordingShortcut(restorePrevious: false)
         unregisterHotKey()
         window?.orderOut(nil)

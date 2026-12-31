@@ -4,6 +4,33 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
+## 2.7-rc2
+
+#### app:
+- Renamed the live-Markdown scratchpad module from `papers` to `paper` (automatically migrating `papers.json`, `module.papers.*` preferences, popover order, and `#N` menubar config without colliding with `squares`), and restored its `save` titlebar text button (`28x10.5 pt`, matching the slim height of the animated settings toggle) ([#227](https://github.com/Unnidentified/pathp/pull/227))
+- Switched the default `App icon` mode in `Config` back to `Auto` ([#227](https://github.com/Unnidentified/pathp/pull/227))
+- Updated `.pkg` **Uninstall and Purge pathp** to unregister the bundle via `lsregister -u` and clear saved `pathp` and `pathp.ext` privacy entries (`ScreenCapture`, `Accessibility`, `ListenEvent`, `All`) for both the console user and system TCC databases ([#227](https://github.com/Unnidentified/pathp/pull/227))
+- Switched release and cask packaging to `.pkg`-only installers (`arm64` and `intel`, no DMGs) ([#227](https://github.com/Unnidentified/pathp/pull/227))
+- Removed the up-front Screen Recording capture prompt from the `.pkg` installer ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text`, pre-warmed `Vision` `VNRecognizeTextRequest` in the background, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Fixed `textext`'s first-capture stall by warming up `Vision` with a synthetic text bitmap at launch on `.userInitiated` QoS so both text detection and Stage 2 recognition/language models compile early, and added a `dnsgate`-style titlebar progress bar (`TitlebarLoadingController`) while `Reading text...` runs ([#230](https://github.com/Unnidentified/pathp/pull/230))
+- Replaced `dnsgate` screenshots containing a personal NextDNS profile ID (`2.5` and `2.6`) with an active `abc123` / `MyMac` capture, copied the `2.5` `squares` (`paper`) grid screenshot onto `2.6`, recaptured `2.7` `Config` at 2x Retina (`614x786`), aligned `2.6` `menubar.png` height (`width="133"`), and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226), [#227](https://github.com/Unnidentified/pathp/pull/227), [#228](https://github.com/Unnidentified/pathp/pull/228), [#229](https://github.com/Unnidentified/pathp/pull/229))
+
+</br>
+
+| `paper` window | `Config` window |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.7/paper.png" width="260" alt="Renamed paper live-Markdown window with crisp white save text button and settings toggle" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.7/config.png" width="257" alt="Config window showing paper in Modules and App icon defaulting to Auto" /> |
+
+#### repo:
+* fix: remove pkg capture prompt, sanitize screenshots, and refine textext by @Unnidentified in [#226](https://github.com/Unnidentified/pathp/pull/226)
+* feat: rename paper, auto icon, and pkg-only releases by @Unnidentified in [#227](https://github.com/Unnidentified/pathp/pull/227)
+* fix: recapture retina config screenshot by @Unnidentified in [#228](https://github.com/Unnidentified/pathp/pull/228)
+* docs: match 2.6 menubar image height to config by @Unnidentified in [#229](https://github.com/Unnidentified/pathp/pull/229)
+* fix: warm up textext OCR and add loading bar by @Unnidentified in [#230](https://github.com/Unnidentified/pathp/pull/230)
+
+> Full Changelog: [2.6...2.7-rc2](https://github.com/Unnidentified/pathp/compare/2.6...2.7-rc2)
+
 ## 2.7-rc1
 
 #### app:
