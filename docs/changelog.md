@@ -48,7 +48,7 @@ From 2.2 onwards, each entry is written in the release description template from
 
 | Menu bar | `Config` window | `Menubar icons` configurator |
 | :---: | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/menubar.png" width="150" alt="Menu bar popover showing modules and running checkmarks" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/config.png" width="265" alt="Config window with single-column module list and titlebar toggle" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/menubar-icons.png" width="285" alt="Menubar icons configurator with numbering dropdown and slot toggles" /> |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/menubar.png" width="133" alt="Menu bar popover showing modules and running checkmarks" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/config.png" width="265" alt="Config window with single-column module list and titlebar toggle" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/menubar-icons.png" width="285" alt="Menubar icons configurator with numbering dropdown and slot toggles" /> |
 
 | `papers` window | `squares` window | `textext` window |
 | :---: | :---: | :---: |
