@@ -4,9 +4,14 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
-## 2.6-rc1
+## 2.6
 
 #### app:
+- Fixed `Config` `open` / `hide` action button hover state staying highlighted after clicking ([#219](https://github.com/Unnidentified/pathp/pull/219))
+- Replaced `papers`'s text `save` button with a compact `15x10.5 pt` vector export-tray titlebar button matching `TitlebarRectToggleButton` ([#220](https://github.com/Unnidentified/pathp/pull/220))
+- Slimmed `textext` window width from `312 pt` to `252 pt` ([#221](https://github.com/Unnidentified/pathp/pull/221))
+- Slimmed `adbpull` and `adbpush` window widths from `340 pt` to `296 pt` ([#222](https://github.com/Unnidentified/pathp/pull/222))
+- Added dual-mode `.pkg` installers (`pathp-2.6-arm64.pkg` and `pathp-2.6-intel.pkg`) alongside the DMGs with one-shot setup (`dnsgate` daemon, `arm64` `byper` SUID CLI, Finder extension registration, quarantine removal, and up-front Screen Recording access prompt) plus a mutually exclusive **Uninstall and Purge pathp** mode that cleanly deactivates live daemons, holds, and extensions before removing files and receipts ([#223](https://github.com/Unnidentified/pathp/pull/223))
 - Renamed `paper` to `squares`, preserving existing clipboard history and settings by migrating `paper.json` and `module.paper.*` preferences automatically ([#190](https://github.com/Unnidentified/pathp/pull/190))
 - Added the `papers` live-Markdown scratchpad module with real-time inline formatting, titlebar `save` (`.md` export) and animated `15x10.5 pt` settings toggle (`TitlebarRectToggleButton`), `Hide from screen capture`, and `0600` local auto-save ([#192](https://github.com/Unnidentified/pathp/pull/192), [#211](https://github.com/Unnidentified/pathp/pull/211))
 - Added the `textext` screen-to-text OCR module with a configurable global hotkey (default `Shift+Cmd+2`), interactive region capture, automatic `Vision` OCR clipboard copy, and extracted text preview ([#194](https://github.com/Unnidentified/pathp/pull/194))
@@ -16,7 +21,30 @@ From 2.2 onwards, each entry is written in the release description template from
 - Updated `Config` to a narrow single-column module list with `open`/`close` and `hide`/`show` controls (excluding `byper`), stacked `App icon` and `Start on login` controls, click-hold-drag row reordering inside the `pathp` menu bar popover, a sharp `15x10.5 pt` titlebar toggle button aligned with the pin icon (animating press separation and smooth release settle), and a simplified **Menubar icons** configurator with stacked numbering dropdown, interactive `#` square toggle slots (`Off` / `#1`..`#9` menu in custom mode), and row reorder arrows ([#200](https://github.com/Unnidentified/pathp/pull/200), [#202](https://github.com/Unnidentified/pathp/pull/202), [#207](https://github.com/Unnidentified/pathp/pull/207), [#208](https://github.com/Unnidentified/pathp/pull/208))
 - Assigned explicit `autosaveName` identifiers (`com.gefaass.pathp.main` and `com.gefaass.pathp.badge.<idx>`) to coordinator and standalone `NSStatusItem`s and cleared legacy `Item-*` visibility keys so the main `pathp` menu bar icon stays visible reliably ([#213](https://github.com/Unnidentified/pathp/pull/213))
 
+</br>
+
+| Menu bar | `Config` window | `Menubar icons` configurator |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/menubar.png" width="150" alt="Menu bar popover showing modules and running checkmarks" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/config.png" width="265" alt="Config window with single-column module list and titlebar toggle" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/menubar-icons.png" width="285" alt="Menubar icons configurator with numbering dropdown and slot toggles" /> |
+
+| `papers` window | `squares` window | `textext` window |
+| :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/papers.png" width="260" alt="papers scratchpad with compact vector save and settings titlebar buttons" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/squares.png" width="201" alt="squares clipboard history grid window" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/textext.png" width="287" alt="Slim 252 pt textext screen-to-text OCR window" /> |
+
+| `adbpull` window | `adbpush` window |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/adbpull.png" width="320" alt="Slim 296 pt adbpull window" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/adbpush.png" width="360" alt="Slim 296 pt adbpush window" /> |
+
+| `dnsgate` window | `pathcop` window |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/dnsgate.png" width="350" alt="dnsgate window" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.6/pathcop.png" width="238" alt="pathcop window" /> |
+
 #### repo:
+* feat: add installer and uninstaller pkg builds by @Unnidentified in [#223](https://github.com/Unnidentified/pathp/pull/223)
+* feat: slim adbpull and adbpush windows to 296 pt by @Unnidentified in [#222](https://github.com/Unnidentified/pathp/pull/222)
+* feat: slim textext window width to 252 pt by @Unnidentified in [#221](https://github.com/Unnidentified/pathp/pull/221)
+* feat: match papers titlebar save button size to rectangle toggle by @Unnidentified in [#220](https://github.com/Unnidentified/pathp/pull/220)
+* fix: reset config action button hover state after click by @Unnidentified in [#219](https://github.com/Unnidentified/pathp/pull/219)
 * docs: update config layout and 2.6-rc1 changelog by @Unnidentified in [#209](https://github.com/Unnidentified/pathp/pull/209)
 * fix: prevent main pathp menu icon from disappearing by @Unnidentified in [#213](https://github.com/Unnidentified/pathp/pull/213)
 * feat: share animated titlebar rectangle button with papers by @Unnidentified in [#211](https://github.com/Unnidentified/pathp/pull/211)
@@ -31,7 +59,7 @@ From 2.2 onwards, each entry is written in the release description template from
 * feat: add papers live markdown scratchpad module by @Unnidentified in [#192](https://github.com/Unnidentified/pathp/pull/192)
 * refactor: rename paper clipboard module to squares by @Unnidentified in [#190](https://github.com/Unnidentified/pathp/pull/190)
 
-> Full Changelog: [2.5...2.6-rc1](https://github.com/Unnidentified/pathp/compare/2.5...2.6-rc1)
+> Full Changelog: [2.5...2.6](https://github.com/Unnidentified/pathp/compare/2.5...2.6)
 
 ## 2.5
 
