@@ -82,9 +82,14 @@ private final class ConfigTitlebarIconsController: NSTitlebarAccessoryViewContro
 
 private final class ConfigActionButton: NSButton {
     private var isHovered = false {
-        didSet { updateTitleAppearance() }
+        didSet {
+            if isHovered != oldValue {
+                updateTitleAppearance()
+            }
+        }
     }
     private var tracking: NSTrackingArea?
+    private var resignKeyObserver: NSObjectProtocol?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -94,6 +99,12 @@ private final class ConfigActionButton: NSButton {
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         commonInit()
+    }
+
+    deinit {
+        if let obs = resignKeyObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
     }
 
     private func commonInit() {
@@ -109,7 +120,20 @@ private final class ConfigActionButton: NSButton {
     }
 
     override var isEnabled: Bool {
-        didSet { updateTitleAppearance() }
+        didSet {
+            if !isEnabled {
+                isHovered = false
+            }
+            updateTitleAppearance()
+        }
+    }
+
+    override var isHidden: Bool {
+        didSet {
+            if isHidden {
+                isHovered = false
+            }
+        }
     }
 
     private func updateTitleAppearance() {
@@ -121,6 +145,33 @@ private final class ConfigActionButton: NSButton {
         attributedTitle = NSAttributedString(string: title, attributes: attrs)
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if let obs = resignKeyObserver {
+            NotificationCenter.default.removeObserver(obs)
+            resignKeyObserver = nil
+        }
+        isHovered = false
+        super.viewWillMove(toWindow: newWindow)
+        if let win = newWindow {
+            resignKeyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification,
+                object: win,
+                queue: .main
+            ) { [weak self] _ in
+                self?.syncHoverWithPointer()
+            }
+        }
+    }
+
+    private func syncHoverWithPointer() {
+        guard isEnabled, !isHidden, let win = window, win.isVisible, win.isKeyWindow else {
+            isHovered = false
+            return
+        }
+        let pt = convert(win.mouseLocationOutsideOfEventStream, from: nil)
+        isHovered = bounds.contains(pt)
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let existing = tracking {
@@ -128,12 +179,13 @@ private final class ConfigActionButton: NSButton {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
         addTrackingArea(area)
         tracking = area
+        syncHoverWithPointer()
     }
 
     override func resetCursorRects() {
@@ -142,8 +194,13 @@ private final class ConfigActionButton: NSButton {
         }
     }
 
+    override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+        isHovered = false
+        return super.sendAction(action, to: target)
+    }
+
     override func mouseEntered(with event: NSEvent) {
-        isHovered = true
+        isHovered = isEnabled && !isHidden && (window?.isKeyWindow == true)
     }
 
     override func mouseExited(with event: NSEvent) {
