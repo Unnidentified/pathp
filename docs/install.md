@@ -1,6 +1,6 @@
 # Installing pathp
 
-pathp is a menu bar app with eight tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; adbpush, which pushes local files to an Android device over `adb`; dnsgate, which controls an embedded Cloudflare WARP MASQUE (`usque`) tunnel and encrypted DoH resolver (`NextDNS` or `1.1.1.1`); squares (formerly `paper`), which keeps a compact plain-text clipboard history grid; papers, a live-Markdown scratchpad; textext, a global-shortcut screen-to-text OCR tool; and byper (Apple Silicon only), which adds charge bypass and battery controls via its own menu bar battery pill. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
+pathp is a menu bar app with eight tools: pathcop, which adds copy actions to Finder's right-click menu; adbpull, which pulls files from an Android device over `adb`; adbpush, which pushes local files to an Android device over `adb`; dnsgate, which controls an embedded Cloudflare WARP MASQUE (`usque`) tunnel and encrypted DoH resolver (`NextDNS` or `1.1.1.1`); squares, which keeps a compact plain-text clipboard history grid; paper, a live-Markdown scratchpad; textext, a global-shortcut screen-to-text OCR tool; and byper (Apple Silicon only), which adds charge bypass and battery controls via its own menu bar battery pill. This page covers installing it, the one-time first launch steps, building it yourself, and removing it.
 
 ## What you need
 
@@ -39,29 +39,22 @@ If you only want standalone adbpull, without the Finder extension, it is in the 
 brew install --cask Unnidentified/pathp/adbpull
 ```
 
-## Install or uninstall with the PKG (recommended)
+## Install or uninstall with the PKG
 
 For one-shot setup without mid-session daemon or CLI password prompts, download the `.pkg` for your Mac from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
 
-- Apple Silicon: `pathp-2.6-arm64.pkg`
-- Intel: `pathp-2.6-intel.pkg`
+- Apple Silicon: `pathp-<version>-arm64.pkg`
+- Intel: `pathp-<version>-intel.pkg`
+- Checksums: `sha256sums.txt`
 
 Opening the `.pkg` presents two mutually exclusive choices:
 
 - **Install pathp** (default): installs `/Applications/pathp.app`, strips quarantine attributes, installs the `dnsgate` root LaunchDaemon and minimal config cleanly (keeping existing configs intact), installs the SUID `byper` CLI (`/usr/local/bin/byper`, `byp`, `chbypass`) on Apple Silicon, and registers and enables the Finder extension.
-- **Uninstall and Purge pathp**: gracefully quits running `pathp` modules, disables and unregisters the Finder extension, disarms `byper` holds/caffeinate/auto-run and owned `disablesleep` state (when standalone `byper.app` is absent), restores DNS and removes the `dnsgate` daemon, and removes app files, preferences, caches, logs, and installer receipts.
-
-## Install from the DMG
-
-1. Download the right installer from [Releases](https://github.com/Unnidentified/pathp/releases/latest):
-   - Apple Silicon: `pathp-2.6-arm64.dmg`
-   - Intel: `pathp-2.6-intel.dmg`
-   - Checksums: `sha256sums.txt`
-2. Open the DMG and drag `pathp.app` into `/Applications`.
+- **Uninstall and Purge pathp**: gracefully quits running `pathp` modules, disables and unregisters the Finder extension, disarms `byper` holds/caffeinate/auto-run and owned `disablesleep` state (when standalone `byper.app` is absent), restores DNS and removes the `dnsgate` daemon, clears saved macOS privacy permissions (including Screen Recording via `tccutil`), and removes app files, preferences, caches, logs, and installer receipts.
 
 ## First launch
 
-pathp is ad-hoc signed, not notarized with a paid Apple Developer account, so macOS may block the first launch. If it does, strip the quarantine flag once:
+pathp is ad-hoc signed rather than notarized with a paid Apple Developer account. The `.pkg` installer strips quarantine and enables the Finder extension automatically. If you build locally from source or install an older bundle that macOS blocks, strip the quarantine flag once:
 
 ```bash
 xattr -cr /Applications/pathp.app
@@ -73,11 +66,11 @@ One manual step remains. Enable the right-click menu in **System Settings > Gene
 
 ## Using the menu bar icon
 
-The menu bar menu has `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers`, `textext`, `Config` and `Quit all`, with a small white checkmark beside modules that are currently active. You can click, hold briefly, and drag primary module rows directly inside the menu bar popover to reorder them across restarts.
+The menu bar menu has `adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `paper`, `textext`, `Config` and `Quit all`, with a small white checkmark beside modules that are currently active. You can click, hold briefly, and drag primary module rows directly inside the menu bar popover to reorder them across restarts.
 
 Closing a window only hides that window. The other tools keep working, and an Android pull, push, clipboard history capture, or global `textext` shortcut already running keeps going in the background. Each module window also has a pin button in its titlebar corner to stay on top of other windows. To stop one tool, use **Quit adbpull**, **Quit adbpush**, **Quit pathcop** or **Quit module** inside its window. **Quit all**, or `Cmd+Q`, quits the whole app.
 
-Config is where the narrow single-column **Modules** list (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `papers`, `textext`, `byper`, with `open`/`close` and `hide`/`show` actions beside modules), the stacked `App icon` setting (`Light` by default, or `Auto` and `Dark`), and `Start on login` live, alongside a `15x10.5 pt` titlebar rectangle button that switches Config in place to the standalone `#N` **Menubar icons** configurator (click the `#` square slot to toggle, or pick `#1` to `#9` in Custom numbering). Every supported module is enabled by default; unchecking one removes its menu bar entry, standalone `#N` icon, or battery pill, closes its window/popover and stops its background work immediately without resetting its saved paths or preferences (`com.gefaass.byper` stays intact for `byper`, `squares.json` for `squares`, and `papers.json` for `papers`). Clicking `hide` only hides that module from the `pathp` menu bar popover without disabling it. Opening pathp.app itself shows Config. Starting on login does not pop a window open, it just puts the icon in the menu bar.
+Config is where the narrow single-column **Modules** list (`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `paper`, `textext`, `byper`, with `open`/`close` and `hide`/`show` actions beside modules), the stacked `App icon` setting (`Auto` by default, or `Dark` and `Light`), and `Start on login` live, alongside a `15x10.5 pt` titlebar rectangle button that switches Config in place to the standalone `#N` **Menubar icons** configurator (click the `#` square slot to toggle, or pick `#1` to `#9` in Custom numbering). Every supported module is enabled by default; unchecking one removes its menu bar entry, standalone `#N` icon, or battery pill, closes its window/popover and stops its background work immediately without resetting its saved paths or preferences (`com.gefaass.byper` stays intact for `byper`, `squares.json` for `squares`, and `paper.json` for `paper`). Clicking `hide` only hides that module from the `pathp` menu bar popover without disabling it. Opening pathp.app itself shows Config. Starting on login does not pop a window open, it just puts the icon in the menu bar.
 
 If standalone `/Applications/byper.app` is already running on Apple Silicon, `pathp` detects it, skips creating a duplicate battery pill, and shows `standalone app running` next to `byper` in **Config**. Do not run both GUIs at once. Note that `brew uninstall --cask byper` removes `/usr/local/bin/byper` (which the hosted module shares), while `pathp`'s CLI-only installer never touches `/Applications/byper.app`.
 
@@ -108,13 +101,13 @@ cp -R pathp.app /Applications/ && open /Applications/pathp.app
 killall Finder
 ```
 
-You can also build on GitHub. Fork the repo, open the **Actions** tab and run the **Build** workflow. Leave `release` unticked to get the DMGs and `sha256sums.txt` as downloadable artifacts, or tick `release` to publish a GitHub Release on your fork.
+You can also build on GitHub. Fork the repo, open the **Actions** tab and run the **Build** workflow. Leave `release` unticked to get the `.pkg` installers and `sha256sums.txt` as downloadable artifacts, or tick `release` to publish a GitHub Release on your fork.
 
 ## Uninstall
 
-Recommended: open the matching `.pkg` installer, select **Uninstall and Purge pathp** on the installation screen, and run it to cleanly deactivate live daemons/helpers and purge everything.
+Recommended: open the matching `.pkg` installer, select **Uninstall and Purge pathp** on the installation screen, and run it to cleanly deactivate live daemons/helpers, clear saved macOS privacy permissions (`ScreenCapture`), and purge everything.
 
-If you installed via DMG or Homebrew instead:
+If you installed via Homebrew instead:
 
 1. Click **Quit all** in the menu bar. If Start on login is on, turn it off first in the Config window.
 2. If you enabled `dnsgate`, open `dnsgate` first and run **Uninstall daemon...** (or `bootout` `/Library/LaunchDaemons/com.gefaass.pathp.dnsgate.plist`).

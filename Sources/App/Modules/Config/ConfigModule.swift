@@ -499,13 +499,13 @@ final class ConfigModule: NSObject, NSWindowDelegate, AppModule, ModuleToggleHos
     }
 
     private var currentIconMode: AppIconMode {
-        let raw = UserDefaults.standard.string(forKey: AppIconMode.defaultsKey) ?? AppIconMode.light.rawValue
-        return AppIconMode(rawValue: raw) ?? .light
+        let raw = UserDefaults.standard.string(forKey: AppIconMode.defaultsKey) ?? AppIconMode.auto.rawValue
+        return AppIconMode(rawValue: raw) ?? .auto
     }
 
     func start() {
         UserDefaults.standard.register(defaults: [
-            AppIconMode.defaultsKey: AppIconMode.light.rawValue
+            AppIconMode.defaultsKey: AppIconMode.auto.rawValue
         ])
         setupAppIconObservers()
         applyAppIcon()

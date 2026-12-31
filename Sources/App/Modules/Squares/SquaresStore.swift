@@ -145,19 +145,25 @@ final class SquaresStore {
         return false
     }
 
+    private static let legacyPaperDefaultsMigratedKey = "squares.legacyPaperDefaultsMigrated.v1"
+
     static func migrateLegacyUserDefaults(defaults: UserDefaults = .standard) {
-        let keyPairs = [
-            ("module.paper.enabled", "module.squares.enabled"),
-            ("module.paper.pinned", "module.squares.pinned")
-        ]
-        for (oldKey, newKey) in keyPairs {
-            if let oldVal = defaults.object(forKey: oldKey) {
-                if defaults.object(forKey: newKey) == nil {
-                    defaults.set(oldVal, forKey: newKey)
+        guard !defaults.bool(forKey: legacyPaperDefaultsMigratedKey) else { return }
+        if defaults.object(forKey: "module.squares.enabled") == nil && defaults.object(forKey: "module.papers.enabled") == nil {
+            let keyPairs = [
+                ("module.paper.enabled", "module.squares.enabled"),
+                ("module.paper.pinned", "module.squares.pinned")
+            ]
+            for (oldKey, newKey) in keyPairs {
+                if let oldVal = defaults.object(forKey: oldKey) {
+                    if defaults.object(forKey: newKey) == nil {
+                        defaults.set(oldVal, forKey: newKey)
+                    }
+                    defaults.removeObject(forKey: oldKey)
                 }
-                defaults.removeObject(forKey: oldKey)
             }
         }
+        defaults.set(true, forKey: legacyPaperDefaultsMigratedKey)
     }
 
     init(
@@ -182,7 +188,11 @@ final class SquaresStore {
         let fm = FileManager.default
         guard !fm.fileExists(atPath: fileURL.path),
               let oldURL = legacyFileURL,
-              fm.fileExists(atPath: oldURL.path) else {
+              fm.fileExists(atPath: oldURL.path),
+              let oldData = try? Data(contentsOf: oldURL),
+              let rawObj = try? JSONSerialization.jsonObject(with: oldData) as? [String: Any],
+              rawObj["entries"] != nil,
+              rawObj["content"] == nil else {
             return
         }
         let dir = fileURL.deletingLastPathComponent()

@@ -4,18 +4,27 @@ What changed in each release of pathp (formerly pathcop), newest first.
 
 From 2.2 onwards, each entry is written in the release description template from [releasing.md](releasing.md): `app:` changes first, visual evidence in the middle when there is something to show, then the full `repo:` list and the compare link. That is deliberate. The entry here is the text that becomes the GitHub Release description, so the two never drift apart. Older entries keep the format they shipped with.
 
-## 2.6.1-rc1
+## 2.7-rc1
 
 #### app:
-- Removed the up-front Screen Recording capture prompt from the `.pkg` installer and uninstaller ([#226](https://github.com/Unnidentified/pathp/pull/226))
-- Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text` ([#226](https://github.com/Unnidentified/pathp/pull/226))
-- Pre-warmed `Vision` `VNRecognizeTextRequest` in the background on `textext` activation, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
-- Replaced `dnsgate` release screenshots showing a real NextDNS profile ID with an active `abc123` / `MyMac` capture and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Renamed the live-Markdown scratchpad module from `papers` to `paper` (automatically migrating `papers.json`, `module.papers.*` preferences, popover order, and `#N` menubar config without colliding with `squares`), and restored its `save` titlebar text button (`28x10.5 pt`, matching the slim height of the animated settings toggle)
+- Switched the default `App icon` mode in `Config` back to `Auto`
+- Updated `.pkg` **Uninstall and Purge pathp** to unregister the bundle via `lsregister -u` and clear saved `pathp` and `pathp.ext` privacy entries (`ScreenCapture`, `Accessibility`, `ListenEvent`, `All`) for both the console user and system TCC databases
+- Switched release and cask packaging to `.pkg`-only installers (`arm64` and `intel`, no DMGs)
+- Removed the up-front Screen Recording capture prompt from the `.pkg` installer ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text`, pre-warmed `Vision` `VNRecognizeTextRequest` in the background, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
+- Replaced `dnsgate` screenshots containing a personal NextDNS profile ID (`2.5` and `2.6`) with an active `abc123` / `MyMac` capture, copied the `2.5` `squares` (`paper`) grid screenshot onto `2.6`, and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226))
+
+</br>
+
+| `paper` window | `Config` window |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.7/paper.png" width="260" alt="Renamed paper live-Markdown window with crisp white save text button and settings toggle" /> | <img src="https://raw.githubusercontent.com/Unnidentified/pathp/main/assets/releases/2.7/config.png" width="257" alt="Config window showing paper in Modules and App icon defaulting to Auto" /> |
 
 #### repo:
 * fix: remove pkg capture prompt, sanitize screenshots, and refine textext by @Unnidentified in [#226](https://github.com/Unnidentified/pathp/pull/226)
 
-> Full Changelog: [2.6...2.6.1-rc1](https://github.com/Unnidentified/pathp/compare/2.6...2.6.1-rc1)
+> Full Changelog: [2.6...2.7-rc1](https://github.com/Unnidentified/pathp/compare/2.6...2.7-rc1)
 
 ## 2.6
 

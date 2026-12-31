@@ -25,37 +25,21 @@ jobs:
         run: |
           SDK=$(xcrun --show-sdk-path)
           mkdir -p build
-          swiftc -sdk "$SDK" -o build/run-tests Sources/App/Core/CoordinatorMenuLogic.swift Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Sources/App/Modules/Squares/SquaresStore.swift Sources/App/Modules/Papers/PapersStore.swift Sources/App/Modules/TextExt/TextExtLogic.swift Sources/App/Modules/Pathcop/PathcopPrefs.swift Tests/run-tests.swift
+          swiftc -sdk "$SDK" -o build/run-tests Sources/App/Core/CoordinatorMenuLogic.swift Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Sources/App/Modules/Squares/SquaresStore.swift Sources/App/Modules/Paper/PaperStore.swift Sources/App/Modules/TextExt/TextExtLogic.swift Sources/App/Modules/Pathcop/PathcopPrefs.swift Tests/run-tests.swift
           ./build/run-tests
-      - name: Build and package DMGs
+      - name: Build and package PKGs
         id: build
         run: |
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Sources/App/Info.plist)
           ./build-split.sh
-          package() {
-            app=$1
-            out=$2
-            stage=$(mktemp -d)
-            cp -R "$app" "$stage/pathp.app"
-            ln -s /Applications "$stage/Applications"
-            rm -f "$out"
-            hdiutil create -volname "pathp" -srcfolder "$stage" \
-              -fs HFS+ -format UDZO -ov -quiet "$out"
-            rm -rf "$stage"
-          }
-          package pathp-arm.app "pathp-${version}-arm64.dmg"
-          package pathp-intel.app "pathp-${version}-intel.dmg"
+          codesign -v --deep --strict pathp-arm.app pathp-intel.app
           ./scripts/build-pkg.sh pathp-arm.app "pathp-${version}-arm64.pkg" "$version"
           ./scripts/build-pkg.sh pathp-intel.app "pathp-${version}-intel.pkg" "$version"
           shasum -a 256 \
-            "pathp-${version}-arm64.dmg" \
-            "pathp-${version}-intel.dmg" \
             "pathp-${version}-arm64.pkg" \
             "pathp-${version}-intel.pkg" > sha256sums.txt
           echo "version=$version" >> "$GITHUB_OUTPUT"
           ls -lh \
-            "pathp-${version}-arm64.dmg" \
-            "pathp-${version}-intel.dmg" \
             "pathp-${version}-arm64.pkg" \
             "pathp-${version}-intel.pkg" \
             sha256sums.txt
@@ -64,8 +48,6 @@ jobs:
         with:
           name: pathp-${{ steps.build.outputs.version }}
           path: |
-            pathp-${{ steps.build.outputs.version }}-arm64.dmg
-            pathp-${{ steps.build.outputs.version }}-intel.dmg
             pathp-${{ steps.build.outputs.version }}-arm64.pkg
             pathp-${{ steps.build.outputs.version }}-intel.pkg
             sha256sums.txt
@@ -79,8 +61,6 @@ jobs:
           if python3 scripts/extract-changelog.py "$v" > "$notes_file" 2>/dev/null; then
             if grep -qE "What's Changed|repo-changes:|^#### repo:" "$notes_file"; then
               gh release create "$v" \
-                "pathp-${v}-arm64.dmg" \
-                "pathp-${v}-intel.dmg" \
                 "pathp-${v}-arm64.pkg" \
                 "pathp-${v}-intel.pkg" \
                 sha256sums.txt \
@@ -88,8 +68,6 @@ jobs:
                 --notes-file "$notes_file"
             else
               gh release create "$v" \
-                "pathp-${v}-arm64.dmg" \
-                "pathp-${v}-intel.dmg" \
                 "pathp-${v}-arm64.pkg" \
                 "pathp-${v}-intel.pkg" \
                 sha256sums.txt \
@@ -99,8 +77,6 @@ jobs:
             fi
           else
             gh release create "$v" \
-              "pathp-${v}-arm64.dmg" \
-              "pathp-${v}-intel.dmg" \
               "pathp-${v}-arm64.pkg" \
               "pathp-${v}-intel.pkg" \
               sha256sums.txt \

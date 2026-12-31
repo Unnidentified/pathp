@@ -826,20 +826,36 @@ func testSquaresStore() {
         expect(ud.object(forKey: "module.paper.enabled") == nil && ud.object(forKey: "module.paper.pinned") == nil, "legacy defaults keys should be removed")
         expect(ud.object(forKey: "module.squares.enabled") as? Bool == false, "migrated enabled key mismatch")
         expect(ud.object(forKey: "module.squares.pinned") as? Bool == true, "migrated pinned key mismatch")
+        // Re-running after migration must leave new paper module defaults untouched.
+        ud.set(true, forKey: "module.paper.enabled")
+        SquaresStore.migrateLegacyUserDefaults(defaults: ud)
+        expect(ud.object(forKey: "module.paper.enabled") as? Bool == true, "re-running migration must preserve paper module defaults")
         ud.removePersistentDomain(forName: suiteName)
     }
+
+    // Scratchpad paper.json without entries must not be moved into squares.json.
+    let guardDir = NSTemporaryDirectory() + "pathp-squares-guard-\(UUID().uuidString)"
+    try? fm.createDirectory(atPath: guardDir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(atPath: guardDir) }
+    let scratchFile = URL(fileURLWithPath: guardDir).appendingPathComponent("paper.json")
+    let squaresFile = URL(fileURLWithPath: guardDir).appendingPathComponent("squares.json")
+    let scratchStore = PaperStore(fileURL: scratchFile, legacyFileURL: nil)
+    scratchStore.setContent("# keep", saveImmediately: true)
+    let guardedSquares = SquaresStore(fileURL: squaresFile, legacyFileURL: scratchFile, now: { fakeNow })
+    guardedSquares.load()
+    expect(fm.fileExists(atPath: scratchFile.path) && !fm.fileExists(atPath: squaresFile.path), "SquaresStore must ignore scratchpad paper.json")
 }
 
-func testPapersStoreAndMarkdown() {
+func testPaperStoreAndMarkdown() {
     let fm = FileManager.default
-    let tmpDir = NSTemporaryDirectory() + "pathp-papers-\(UUID().uuidString)"
+    let tmpDir = NSTemporaryDirectory() + "pathp-paper-\(UUID().uuidString)"
     try? fm.createDirectory(atPath: tmpDir, withIntermediateDirectories: true)
     defer { try? fm.removeItem(atPath: tmpDir) }
-    let fileURL = URL(fileURLWithPath: tmpDir).appendingPathComponent("papers.json")
+    let fileURL = URL(fileURLWithPath: tmpDir).appendingPathComponent("paper.json")
 
-    let store = PapersStore(fileURL: fileURL)
+    let store = PaperStore(fileURL: fileURL, legacyFileURL: nil)
     store.load()
-    expect(store.content.isEmpty, "initial papers content should be empty")
+    expect(store.content.isEmpty, "initial paper content should be empty")
     expect(!store.settings.hideFromScreenCapture, "initial hideFromScreenCapture should be false")
 
     let mdText = """
@@ -859,14 +875,38 @@ func testPapersStoreAndMarkdown() {
 
     let attrs = try? fm.attributesOfItem(atPath: fileURL.path)
     let perms = (attrs?[.posixPermissions] as? NSNumber)?.intValue
-    expect(perms == 0o600, "papers.json permissions should be 0600, got \(String(describing: perms))")
+    expect(perms == 0o600, "paper.json permissions should be 0600, got \(String(describing: perms))")
 
-    let reloaded = PapersStore(fileURL: fileURL)
+    let reloaded = PaperStore(fileURL: fileURL, legacyFileURL: nil)
     reloaded.load()
-    expect(reloaded.content == mdText, "reloaded papers content mismatch")
+    expect(reloaded.content == mdText, "reloaded paper content mismatch")
     expect(reloaded.settings.hideFromScreenCapture, "reloaded hideFromScreenCapture should be true")
 
-    let tokens = PapersMarkdownParser.parse(mdText)
+    // Legacy papers.json -> paper.json migration
+    let migDir = NSTemporaryDirectory() + "pathp-paper-mig-\(UUID().uuidString)"
+    try? fm.createDirectory(atPath: migDir, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(atPath: migDir) }
+    let oldPapersFile = URL(fileURLWithPath: migDir).appendingPathComponent("papers.json")
+    let newPaperFile = URL(fileURLWithPath: migDir).appendingPathComponent("paper.json")
+    let legacyPapers = PaperStore(fileURL: oldPapersFile, legacyFileURL: nil)
+    legacyPapers.setContent("# migrated", saveImmediately: true)
+    let migratedPaper = PaperStore(fileURL: newPaperFile)
+    migratedPaper.load()
+    expect(migratedPaper.content == "# migrated" && fm.fileExists(atPath: newPaperFile.path) && !fm.fileExists(atPath: oldPapersFile.path), "papers.json should migrate to paper.json")
+
+    let suiteName = "com.gefaass.pathp.paper.test.\(UUID().uuidString)"
+    if let ud = UserDefaults(suiteName: suiteName) {
+        ud.set(false, forKey: "module.papers.enabled")
+        ud.set(true, forKey: "module.papers.pinned")
+        ud.set(["adbpull", "papers"], forKey: "menu.primaryModuleOrder")
+        PaperStore.migrateLegacyPapersUserDefaults(defaults: ud)
+        expect(ud.object(forKey: "module.papers.enabled") == nil && ud.object(forKey: "module.paper.enabled") as? Bool == false, "module.papers.enabled should migrate to module.paper.enabled")
+        expect(ud.object(forKey: "module.paper.pinned") as? Bool == true, "module.papers.pinned should migrate")
+        expect(ud.stringArray(forKey: "menu.primaryModuleOrder") == ["adbpull", "paper"], "primaryModuleOrder should migrate papers to paper")
+        ud.removePersistentDomain(forName: suiteName)
+    }
+
+    let tokens = PaperMarkdownParser.parse(mdText)
     expect(tokens.contains { $0.kind == .heading(level: 1) }, "missing heading 1 token")
     expect(tokens.contains { $0.kind == .bold }, "missing bold token")
     expect(tokens.contains { $0.kind == .italic }, "missing italic token")
@@ -883,7 +923,7 @@ func testPapersStoreAndMarkdown() {
 
     // Inline code and fenced code blocks must protect inner ** markers from bold tokens.
     let protectedText = "`*not italic*` and `**not bold**`\n```\n**also not bold**\n```"
-    let protectedTokens = PapersMarkdownParser.parse(protectedText)
+    let protectedTokens = PaperMarkdownParser.parse(protectedText)
     expect(!protectedTokens.contains { $0.kind == .bold || $0.kind == .italic }, "code spans/blocks should protect inner emphasis")
 }
 
@@ -980,8 +1020,8 @@ func testPathcopPrefsDefaults() {
 }
 
 func testCoordinatorMenuLogic() {
-    let allIds = ["adbpull", "adbpush", "pathcop", "byper", "dnsgate", "squares", "papers", "textext"]
-    let eligibleIds = ["adbpull", "adbpush", "pathcop", "dnsgate", "squares", "papers", "textext"]
+    let allIds = ["adbpull", "adbpush", "pathcop", "byper", "dnsgate", "squares", "paper", "textext"]
+    let eligibleIds = ["adbpull", "adbpush", "pathcop", "dnsgate", "squares", "paper", "textext"]
     let suiteName = "com.gefaass.pathp.menu.test.\(UUID().uuidString)"
     guard let ud = UserDefaults(suiteName: suiteName) else {
         expect(false, "failed to create test UserDefaults suite")
@@ -991,14 +1031,14 @@ func testCoordinatorMenuLogic() {
 
     // 1. Popover ordering & preserving hidden/disabled slots on partial reorder
     expect(CoordinatorMenuLogic.orderedModuleIds(allIds: allIds, defaults: ud) == allIds, "fresh order should match default module list")
-    expect(!CoordinatorMenuLogic.isHiddenInMenu("papers", defaults: ud), "modules should default visible in menu")
+    expect(!CoordinatorMenuLogic.isHiddenInMenu("paper", defaults: ud), "modules should default visible in menu")
     CoordinatorMenuLogic.setHiddenInMenu("byper", hidden: true, defaults: ud)
     expect(CoordinatorMenuLogic.isHiddenInMenu("byper", defaults: ud), "hidden flag should persist")
 
-    let visibleSubset = ["adbpull", "adbpush", "pathcop", "dnsgate", "squares", "papers", "textext"]
-    let reorderedVisible = ["papers", "textext", "adbpull", "adbpush", "pathcop", "dnsgate", "squares"]
+    let visibleSubset = ["adbpull", "adbpush", "pathcop", "dnsgate", "squares", "paper", "textext"]
+    let reorderedVisible = ["paper", "textext", "adbpull", "adbpush", "pathcop", "dnsgate", "squares"]
     let fullAfter = CoordinatorMenuLogic.saveReorderedVisibleIds(reorderedVisible, allIds: allIds, defaults: ud)
-    expect(fullAfter == ["papers", "textext", "adbpull", "byper", "adbpush", "pathcop", "dnsgate", "squares"], "hidden/non-menu slot (byper) should stay in its relative position")
+    expect(fullAfter == ["paper", "textext", "adbpull", "byper", "adbpush", "pathcop", "dnsgate", "squares"], "hidden/non-menu slot (byper) should stay in its relative position")
     expect(CoordinatorMenuLogic.orderedModuleIds(allIds: allIds, defaults: ud) == fullAfter, "saved popover order should round-trip")
 
     // 2. Standalone #N menubar icons: sequential vs custom numbering & reordering
@@ -1008,7 +1048,7 @@ func testCoordinatorMenuLogic() {
     expect(settings.enabledIds.isEmpty, "menubar icons should default disabled")
 
     CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "squares", in: &settings, eligibleIds: eligibleIds)
-    CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "papers", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "paper", in: &settings, eligibleIds: eligibleIds)
     CoordinatorMenuLogic.setMenubarIconEnabled(true, for: "dnsgate", in: &settings, eligibleIds: eligibleIds)
 
     let enabledMods = Set(eligibleIds)
@@ -1016,29 +1056,29 @@ func testCoordinatorMenuLogic() {
     expect(seqBadges == [
         MenubarIconBadge(moduleId: "dnsgate", number: 1),
         MenubarIconBadge(moduleId: "squares", number: 2),
-        MenubarIconBadge(moduleId: "papers", number: 3)
+        MenubarIconBadge(moduleId: "paper", number: 3)
     ], "sequential badges should follow order and number 1..N")
 
-    // Reorder papers above squares
-    expect(CoordinatorMenuLogic.moveMenubarModule(id: "papers", direction: -1, in: &settings, eligibleIds: eligibleIds), "move up should succeed")
+    // Reorder paper above squares
+    expect(CoordinatorMenuLogic.moveMenubarModule(id: "paper", direction: -1, in: &settings, eligibleIds: eligibleIds), "move up should succeed")
     let seqAfterMove = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: settings, eligibleIds: eligibleIds, enabledModuleIds: enabledMods)
     expect(seqAfterMove == [
         MenubarIconBadge(moduleId: "dnsgate", number: 1),
-        MenubarIconBadge(moduleId: "papers", number: 2),
+        MenubarIconBadge(moduleId: "paper", number: 2),
         MenubarIconBadge(moduleId: "squares", number: 3)
-    ], "sequential badges should renumber after moving papers up")
+    ], "sequential badges should renumber after moving paper up")
 
     // Disabled module should drop out and sequential slots should compact
     let withoutDnsGate = enabledMods.subtracting(["dnsgate"])
     let compacted = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: settings, eligibleIds: eligibleIds, enabledModuleIds: withoutDnsGate)
     expect(compacted == [
-        MenubarIconBadge(moduleId: "papers", number: 1),
+        MenubarIconBadge(moduleId: "paper", number: 1),
         MenubarIconBadge(moduleId: "squares", number: 2)
     ], "disabling dnsgate should compact sequential #N badges")
 
     // Custom numbering mode preserves user-assigned numbers and list order
     settings.numberingMode = .custom
-    CoordinatorMenuLogic.setCustomNumber(7, for: "papers", in: &settings, eligibleIds: eligibleIds)
+    CoordinatorMenuLogic.setCustomNumber(7, for: "paper", in: &settings, eligibleIds: eligibleIds)
     CoordinatorMenuLogic.setCustomNumber(3, for: "squares", in: &settings, eligibleIds: eligibleIds)
     CoordinatorMenuLogic.setCustomNumber(9, for: "dnsgate", in: &settings, eligibleIds: eligibleIds)
     CoordinatorMenuLogic.saveMenubarIconSettings(settings, eligibleIds: eligibleIds, defaults: ud)
@@ -1047,7 +1087,7 @@ func testCoordinatorMenuLogic() {
     let customBadges = CoordinatorMenuLogic.resolvedMenubarIconBadges(settings: reloaded, eligibleIds: eligibleIds, enabledModuleIds: enabledMods)
     expect(customBadges == [
         MenubarIconBadge(moduleId: "dnsgate", number: 9),
-        MenubarIconBadge(moduleId: "papers", number: 7),
+        MenubarIconBadge(moduleId: "paper", number: 7),
         MenubarIconBadge(moduleId: "squares", number: 3)
     ], "custom badges should persist order and custom #N numbers")
     _ = visibleSubset
@@ -1071,7 +1111,7 @@ enum TestRunner {
         testProcessTrackerCancelRace()
         testDnsGateLogic()
         testSquaresStore()
-        testPapersStoreAndMarkdown()
+        testPaperStoreAndMarkdown()
         testTextExtLogicAndOCR()
 
         testPathcopPrefsDefaults()

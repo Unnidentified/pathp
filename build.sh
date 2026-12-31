@@ -80,7 +80,7 @@ swiftc -target "$TARGET" -sdk "$SDK" -O -module-name pathp \
   Sources/App/Modules/Config/*.swift \
   Sources/App/Modules/DnsGate/*.swift \
   Sources/App/Modules/Squares/*.swift \
-  Sources/App/Modules/Papers/*.swift \
+  Sources/App/Modules/Paper/*.swift \
   Sources/App/Modules/TextExt/*.swift \
   ${EXTRA_SWIFT_SOURCES[@]+"${EXTRA_SWIFT_SOURCES[@]}"} \
   -framework Cocoa -framework ServiceManagement -framework UniformTypeIdentifiers -framework Security -framework Carbon -framework Vision \
