@@ -70,13 +70,18 @@ package() {
 
 ARM_DMG="pathp-${VERSION}-arm64.dmg"
 INTEL_DMG="pathp-${VERSION}-intel.dmg"
+ARM_PKG="pathp-${VERSION}-arm64.pkg"
+INTEL_PKG="pathp-${VERSION}-intel.pkg"
 CHECKSUMS="sha256sums.txt"
 
 package pathp-arm.app   "${ARM_DMG}"
 package pathp-intel.app "${INTEL_DMG}"
 
+./scripts/build-pkg.sh pathp-arm.app   "${ARM_PKG}"   "${VERSION}"
+./scripts/build-pkg.sh pathp-intel.app "${INTEL_PKG}" "${VERSION}"
+
 echo "==> checksums (${CHECKSUMS})"
-shasum -a 256 "${ARM_DMG}" "${INTEL_DMG}" > "${CHECKSUMS}"
+shasum -a 256 "${ARM_DMG}" "${INTEL_DMG}" "${ARM_PKG}" "${INTEL_PKG}" > "${CHECKSUMS}"
 cat "${CHECKSUMS}"
 
 echo "==> homebrew cask (Casks/pathp.rb)"
@@ -84,7 +89,7 @@ echo "==> homebrew cask (Casks/pathp.rb)"
 cat Casks/pathp.rb
 
 echo "==> done"
-ls -lh "${ARM_DMG}" "${INTEL_DMG}" "${CHECKSUMS}"
+ls -lh "${ARM_DMG}" "${INTEL_DMG}" "${ARM_PKG}" "${INTEL_PKG}" "${CHECKSUMS}"
 
 if [ "$PUBLISH" -eq 0 ]; then
   cat <<EOF
@@ -96,7 +101,7 @@ Or manually:
   git tag ${VERSION} && git push origin ${VERSION}
   python3 scripts/extract-changelog.py ${VERSION} > /tmp/pathp-notes.md
   gh release create ${VERSION} \\
-    "${ARM_DMG}" "${INTEL_DMG}" "${CHECKSUMS}" \\
+    "${ARM_DMG}" "${INTEL_DMG}" "${ARM_PKG}" "${INTEL_PKG}" "${CHECKSUMS}" \\
     --title "${VERSION}" --notes-file /tmp/pathp-notes.md
 EOF
   exit 0
@@ -116,16 +121,16 @@ notes_file=$(mktemp)
 if python3 scripts/extract-changelog.py "${VERSION}" > "${notes_file}" 2>/dev/null; then
   if grep -qE "What's Changed|repo-changes:|^#### repo:" "${notes_file}"; then
     gh release create "${VERSION}" \
-      "${ARM_DMG}" "${INTEL_DMG}" "${CHECKSUMS}" \
+      "${ARM_DMG}" "${INTEL_DMG}" "${ARM_PKG}" "${INTEL_PKG}" "${CHECKSUMS}" \
       --title "${VERSION}" --notes-file "${notes_file}"
   else
     gh release create "${VERSION}" \
-      "${ARM_DMG}" "${INTEL_DMG}" "${CHECKSUMS}" \
+      "${ARM_DMG}" "${INTEL_DMG}" "${ARM_PKG}" "${INTEL_PKG}" "${CHECKSUMS}" \
       --title "${VERSION}" --notes-file "${notes_file}" --generate-notes
   fi
 else
   gh release create "${VERSION}" \
-    "${ARM_DMG}" "${INTEL_DMG}" "${CHECKSUMS}" \
+    "${ARM_DMG}" "${INTEL_DMG}" "${ARM_PKG}" "${INTEL_PKG}" "${CHECKSUMS}" \
     --title "${VERSION}" --generate-notes
 fi
 rm -f "${notes_file}"
