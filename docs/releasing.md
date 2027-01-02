@@ -82,15 +82,17 @@ There are two ways to publish. Both produce the two `.pkg` installers (`arm64` a
 **Locally, with release.sh:**
 
 ```bash
-./release.sh            # check, test, build PKGs + sha256sums.txt, preview the Homebrew cask
-./release.sh --publish  # also tag, push, and create the GitHub Release
+./release.sh                     # check, test, build stable PKGs + sha256sums.txt, update Casks/pathp.rb
+./release.sh --publish           # also tag, push, and create the stable GitHub Release
+./release.sh --rc 2.7-rc3        # check, test, build pre-release PKGs without editing Info.plist or Casks
+./release.sh --rc 2.7-rc3 --publish
 ```
 
 **On GitHub, with the Build workflow:**
 
-1. Merge the version bump to `main` first.
+1. For stable releases, merge the version bump to `main` first. For `-rcN` pre-releases, keep `Info.plist` and `Casks/pathp.rb` on the latest stable version.
 2. Open **Actions > Build**.
-3. Tick `release` and run the workflow on `main`.
+3. For pre-releases, enter `version` (for example `2.7-rc3`) and tick `prerelease`; tick `release` to publish and run the workflow on `main`.
 4. It runs the checks and tests, builds both `.pkg` installers and `sha256sums.txt` on `macos-latest`, uploads them as artifacts, and publishes the release using the changelog section.
 
 After publishing, open the release page and check the description against the template, screenshots included. Fix the description on the release if anything drifted, and fix [changelog.md](changelog.md) to match.

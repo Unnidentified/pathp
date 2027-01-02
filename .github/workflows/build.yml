@@ -3,6 +3,14 @@ name: Build
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: Release or pre-release version (leave blank for Info.plist)
+        type: string
+        default: ""
+      prerelease:
+        description: Mark GitHub Release as pre-release
+        type: boolean
+        default: false
       release:
         description: Publish a GitHub Release
         type: boolean
@@ -19,6 +27,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: Vendor/cfwarpd/go.mod
+          cache-dependency-path: Vendor/cfwarpd/go.mod
       - name: Style check
         run: python3 scripts/check-style.py
       - name: Unit tests
@@ -30,7 +39,10 @@ jobs:
       - name: Build and package PKGs
         id: build
         run: |
-          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Sources/App/Info.plist)
+          version="${{ inputs.version }}"
+          if [ -z "$version" ]; then
+            version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Sources/App/Info.plist)
+          fi
           ./build-split.sh
           codesign -v --deep --strict pathp-arm.app pathp-intel.app
           ./scripts/build-pkg.sh pathp-arm.app "pathp-${version}-arm64.pkg" "$version"
@@ -57,6 +69,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${{ steps.build.outputs.version }}"
+          extra_flags=()
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            extra_flags+=(--prerelease)
+          fi
           notes_file=$(mktemp)
           if python3 scripts/extract-changelog.py "$v" > "$notes_file" 2>/dev/null; then
             if grep -qE "What's Changed|repo-changes:|^#### repo:" "$notes_file"; then
@@ -64,6 +80,7 @@ jobs:
                 "pathp-${v}-arm64.pkg" \
                 "pathp-${v}-intel.pkg" \
                 sha256sums.txt \
+                "${extra_flags[@]}" \
                 --title "$v" \
                 --notes-file "$notes_file"
             else
@@ -71,6 +88,7 @@ jobs:
                 "pathp-${v}-arm64.pkg" \
                 "pathp-${v}-intel.pkg" \
                 sha256sums.txt \
+                "${extra_flags[@]}" \
                 --title "$v" \
                 --notes-file "$notes_file" \
                 --generate-notes
@@ -80,6 +98,7 @@ jobs:
               "pathp-${v}-arm64.pkg" \
               "pathp-${v}-intel.pkg" \
               sha256sums.txt \
+              "${extra_flags[@]}" \
               --title "$v" \
               --generate-notes
           fi
