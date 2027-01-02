@@ -5,41 +5,97 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Static checks and change filter
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect code changes
+        id: diff
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            files="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")"
+          elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+            files="$(git diff --name-only HEAD~1...HEAD)"
+          else
+            files="$(git ls-files)"
+          fi
+          echo "Changed files:"
+          echo "$files"
+          if grep -qE '^(Sources/|Vendor/|Tests/|Casks/|build\.sh$|build-split\.sh$|release\.sh$|scripts/build-pkg\.sh$|scripts/render-cask\.sh$|\.github/workflows/)' <<< "$files"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Shell syntax
+        run: |
+          bash -n build.sh build-split.sh release.sh scripts/render-cask.sh scripts/sync-byper.sh scripts/build-pkg.sh
+      - name: Style check
+        run: python3 scripts/check-style.py
+      - name: Verify workflow YAML and vendored byper manifest
+        run: |
+          set -euo pipefail
+          ruby -ryaml -e 'ARGV.each { |f| YAML.load_file(f) }' .github/workflows/*.yml
+          python3 - <<'PY'
+          import hashlib, json, os, sys
+          meta = json.load(open("Vendor/byper/UPSTREAM.json", encoding="utf-8"))
+          for rel, expected in meta["files"].items():
+              p = os.path.join("Vendor/byper", rel)
+              h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+              if h != expected:
+                  sys.exit(f"Vendor/byper/{rel}: sha256 mismatch ({h} != {expected})")
+          print(f"Verified {len(meta['files'])} vendored byper files ({meta['tag']})")
+          PY
+
   check:
-    # Use x86_64 runner to avoid macos-latest arm64 capacity stalls; build-split.sh covers both arches.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # Use x86_64 runner to avoid macos-latest arm64 capacity stalls; build-split.sh covers Intel.
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: Vendor/cfwarpd/go.mod
-      - name: Shell syntax
+          cache-dependency-path: Vendor/cfwarpd/go.mod
+      - name: Style check and unit tests
         run: |
-          bash -n build.sh
-          bash -n build-split.sh
-          bash -n release.sh
-          bash -n scripts/render-cask.sh
-          bash -n scripts/sync-byper.sh
-          bash -n scripts/build-pkg.sh
-      - name: Style check
-        run: python3 scripts/check-style.py
-      - name: Unit tests
-        run: |
+          python3 scripts/check-style.py
           SDK=$(xcrun --show-sdk-path)
           mkdir -p build
           swiftc -sdk "$SDK" -o build/run-tests Sources/App/Core/CoordinatorMenuLogic.swift Sources/App/Shared/Adb/CoreLogic.swift Sources/App/Shared/Adb/AdbClient.swift Sources/App/Modules/DnsGate/DnsGateLogic.swift Sources/App/Modules/Squares/SquaresStore.swift Sources/App/Modules/Paper/PaperStore.swift Sources/App/Modules/TextExt/TextExtLogic.swift Sources/App/Modules/Pathcop/PathcopPrefs.swift Tests/run-tests.swift
           ./build/run-tests
-      - name: Build local bundle
-        run: ./build.sh
-      - name: Build split intel bundle
-        run: ./build-split.sh x86_64
-      - name: Verify signatures
+      - name: Build split intel bundle and pkg
         run: |
-          codesign -v --deep --strict pathp.app
+          mkdir -p build
+          ./build-split.sh x86_64
           codesign -v --deep --strict pathp-intel.app
+          ./scripts/build-pkg.sh pathp-intel.app build/pathp-ci-intel.pkg
+          installer -pkg build/pathp-ci-intel.pkg -target / -showChoicesXML >/dev/null
+          pkgutil --expand build/pathp-ci-intel.pkg build/expanded-intel
+          bash -n build/expanded-intel/*.pkg/Scripts/*
+      - name: Check Homebrew casks
+        run: |
+          brew style Casks/pathp.rb Casks/adbpull.rb
+          ./scripts/render-cask.sh 2.7 \
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
+            > Casks/pathp.rb
+          brew style Casks/pathp.rb
 
   arm64:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # byper's Liquid Glass popover requires the macOS 26+ SDK on macos-latest.
     runs-on: macos-latest
     steps:
@@ -47,7 +103,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: Vendor/cfwarpd/go.mod
-      - name: Build split arm64 bundle
-        run: ./build-split.sh arm64
-      - name: Verify signature
-        run: codesign -v --deep --strict pathp-arm.app
+          cache-dependency-path: Vendor/cfwarpd/go.mod
+      - name: Build split arm64 bundle and pkg
+        run: |
+          mkdir -p build
+          ./build-split.sh arm64
+          codesign -v --deep --strict pathp-arm.app
+          ./scripts/build-pkg.sh pathp-arm.app build/pathp-ci-arm64.pkg
+          installer -pkg build/pathp-ci-arm64.pkg -target / -showChoicesXML >/dev/null
+          pkgutil --expand build/pathp-ci-arm64.pkg build/expanded-arm64
+          bash -n build/expanded-arm64/*.pkg/Scripts/*
