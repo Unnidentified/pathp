@@ -1,8 +1,8 @@
 # Handoff
 
-Start here if you are picking up work on pathp. This page is the short version: what the app is, where things stand, and the rules that are easy to break by accident. The detail lives in the other docs, linked at the end.
+You are reading the briefing for whoever works on byper next. It is written for a person or a model with no prior context. Read it top to bottom before you touch a file. This page explains what's pathp, where things stand, and the rules. For more detail, read the other documentation at `/docs`, linked at the end.
 
-## What pathp is
+## What is pathp
 
 pathp ("path, paste": copy from a place, place in another) is a small native macOS menu bar app with isolated modules inside it:
 
