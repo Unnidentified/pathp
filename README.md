@@ -18,7 +18,7 @@ pathp is a simple macOS utility which combines eight simple modules through one 
 > 2. You can disable each module individually (closes background process / removed from menubar popover).
 > 3. It's possible to allocate separate menu bar icons for each module, through the `config` window.
 > 4. macOS 11.0+ required for both intel / silicon macs. `byper` does not work on intel.
-> 5. Both, install or uninstall, using the same[`.pkg`](https://github.com/Unnidentified/pathp/releases/latest) installers.
+> 5. Both, install or uninstall, using the same [`.pkg`](https://github.com/Unnidentified/pathp/releases/latest) installers.
 
 ### Install with Homebrew
 
