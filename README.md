@@ -13,7 +13,7 @@ pathp is a simple macOS utility which combines eight simple modules through one 
 - **squares:** keeps your clipboard history in an intuitive & friendly ui, with an option to pause.
 - **paper**: a markdown scratchpad with inline formatting and useful features.
 - **textext**: fully local screen-to-text OCR triggered by a global shortcut (default `Shift+Cmd+2`)
-- **byper** (Apple Silicon only): vendored from [`Unnidentified/byper`](https://github.com/Unnidentified/byper), adds hardware charge bypass, caffeinate conditions, per-app macOS low-power mode, together with a small bunch of automations.
+- **byper** (Apple Silicon only): vendored from [`Unnidentified/byper`](https://github.com/Unnidentified/byper), adds hardware charge bypass, caffeinate conditions, per-app macOS low-power mode, together with a bunch of automations.
 
 > 1. Each module window has it's own stay-on-top pin button on their top-right and their own quit button.
 > 2. You can disable each module individually (closes background process / removed from menubar popover).
