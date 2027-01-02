@@ -1,6 +1,6 @@
 #!/bin/bash
-# Render Casks/pathp.rb in this repository from sha256sums.txt
-# or explicit arguments:
+# Render Casks/pathp.rb (and Casks/adbpull.rb with --write) in this repository
+# from sha256sums.txt or explicit arguments:
 #   ./scripts/render-cask.sh [version] [arm64-sha256] [intel-sha256]
 #   ./scripts/render-cask.sh --write [version] [arm64-sha256] [intel-sha256]
 set -euo pipefail
@@ -30,9 +30,18 @@ if [ -z "${ARM_SHA}" ] || [ -z "${INTEL_SHA}" ]; then
   exit 1
 fi
 
-render() {
-cat <<EOF
-cask "pathp" do
+render_cask() {
+  local cask_name="$1"
+  local desc_line="$2"
+  local deprecate_block=""
+  local extra_caveats=""
+  if [ "${cask_name}" = "adbpull" ]; then
+    deprecate_block=$'\n  deprecate! date: "2026-12-20", because: :discontinued, replacement_cask: "pathp"\n'
+    extra_caveats=$'    The standalone adbpull repository was retired and merged into pathp.\n    This cask installs pathp.app. Prefer installing pathp directly:\n      brew tap Unnidentified/pathp https://github.com/Unnidentified/pathp.git\n      brew install --cask Unnidentified/pathp/pathp\n\n'
+  fi
+
+  cat <<EOF
+cask "${cask_name}" do
   version "${VERSION}"
 
   on_arm do
@@ -50,10 +59,10 @@ cask "pathp" do
     pkg "pathp-#{version}-intel.pkg"
   end
 
-  name "pathp"
-  desc "Finder menu, adb transfers, dnsgate, squares, paper, textext, and arm64 byper"
+  name "${cask_name}"
+  desc "${desc_line}"
   homepage "https://github.com/Unnidentified/pathp"
-
+${deprecate_block}
   depends_on :macos
 
   uninstall quit:    "com.gefaass.pathp",
@@ -68,7 +77,7 @@ cask "pathp" do
   ]
 
   caveats <<~EOS
-    To enable the Finder right-click menu if not active yet:
+${extra_caveats}    To enable the Finder right-click menu if not active yet:
       System Settings > General > Login Items & Extensions > Finder Extensions > pathp
 
     For the bundled adbpull and adbpush windows, install Android Platform Tools if you do not have adb yet:
@@ -80,8 +89,9 @@ EOF
 
 if [ "${WRITE}" -eq 1 ]; then
   mkdir -p Casks
-  render > Casks/pathp.rb
-  echo "Updated Casks/pathp.rb (${VERSION})"
+  render_cask "pathp" "Finder menu, adb transfers, dnsgate, squares, paper, textext, and arm64 byper" > Casks/pathp.rb
+  render_cask "adbpull" "Pull folders and files from Android over adb with SHA-256 verification" > Casks/adbpull.rb
+  echo "Updated Casks/pathp.rb and Casks/adbpull.rb (${VERSION})"
 else
-  render
+  render_cask "pathp" "Finder menu, adb transfers, dnsgate, squares, paper, textext, and arm64 byper"
 fi
