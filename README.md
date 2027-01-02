@@ -3,20 +3,22 @@
 [![Build](https://github.com/Unnidentified/pathp/actions/workflows/build.yml/badge.svg)](https://github.com/Unnidentified/pathp/actions/workflows/build.yml)
 [![CI](https://github.com/Unnidentified/pathp/actions/workflows/ci.yml/badge.svg)](https://github.com/Unnidentified/pathp/actions/workflows/ci.yml)
 
-**pathp** (`path, paste`: copy from a place, paste in another) is a minimal native macOS utility combining eight isolated tools inside one menu bar app (seven on Intel):
+pathp is a simple macOS utility which combines eight simple modules through one menu bar app:
 
-- **adbpull**: pulls folders or files from a connected Android device over `adb` with a Finder-style expandable list file explorer and optional SHA-256 verification (chunked on Android, sequential single-stream on destination).
-- **adbpush**: pushes local files or folders to a connected Android device over `adb` with free-space, overwrite, and filename checks, never deleting anything on the device, and optional SHA-256 verification.
-- **pathcop**: adds four Finder right-click actions (Copy Path, Copy Tree, Copy Contents, Copy Filename) with collapsible per-action behavior toggles across your startup disk, Desktop, and external drives (`/Volumes/`).
-- **dnsgate**: runs an embedded Cloudflare WARP MASQUE (`usque`) tunnel and encrypted DoH resolver (`NextDNS` or `1.1.1.1`) via a one-time `cfwarpd` LaunchDaemon, remembering active tunnel/DNS state across `Quit module` and `Quit all`, with live profile/device config, titlebar progress bar, probe controls, and status details.
-- **squares** (formerly `paper`): keeps a compact clipboard history grid (up to 100 plain-text entries in a 5-column sunk square grid) with zoom-to-fill card inspection, configurable retention and click/copy modes, Pause/Resume, and `0600` local persistence (`squares.json`, auto-migrated from `paper.json`).
-- **paper**: a blank grey live-Markdown scratchpad with real-time inline formatting, titlebar `save` text button (`.md` export) and settings toggle, `Hide from screen capture`, and `0600` local auto-save (`paper.json`).
-- **textext**: screen-to-text OCR triggered by a global shortcut (default `Shift+Cmd+2`) or manual capture button, running interactive region capture and macOS `Vision` OCR straight to the clipboard with a quick preview.
-- **byper** (Apple Silicon only): vendored from `Unnidentified/byper` (`3.3.2`), adding charge bypass, Low Power Mode, caffeinate conditions, lid-sleep control, automations, and battery telemetry with its own separate menu bar battery pill and popover.
+- **adbpull:** allows easy and secure file/folder transfers from an android device to your macbook using `adb` underneath.
+- **adbpush:** same as before, but instead of pulling, it pushes files onto android from macOS.
+- **pathcop:** adds four right-click actions: `Copy Path`, `Copy Tree`, `Copy Contents`, `Copy Filename` to Finder.
+- **dnsgate:** run [`Cloudflare WARP`](https://developers.cloudflare.com/warp-client/get-started/macos/) and [`NextDNS`](https://my.nextdns.io/) at the same time, using just two toggles.
+- **squares:** keeps your clipboard history in an intuitive & friendly ui, with an option to pause.
+- **paper**: a markdown scratchpad with inline formatting and useful features.
+- **textext**: fully local screen-to-text OCR triggered by a global shortcut (default `Shift+Cmd+2`)
+- **byper** (Apple Silicon only): vendored from [`Unnidentified/byper`](https://github.com/Unnidentified/byper), adds hardware charge bypass, caffeinate conditions, per-app macOS low-power mode, together with a small bunch of automations.
 
-`adbpull`, `adbpush`, `pathcop`, `dnsgate`, `squares`, `paper`, `textext`, and `Config` open from pathp's menu bar dropdown (with draggable row order, running indicator checkmarks, and `Quit all` at the bottom). `byper` appears in **Config > Modules** and uses its own separate battery pill on the menu bar (disabled as `Apple Silicon only` on Intel Macs). Each module window has a titlebar stay-on-top pin icon and its own quit button (`Quit adbpull` / `Quit adbpush` / `Quit pathcop` / `Quit module`), while the power button inside `byper`'s popover disables only `byper`. The app icon defaults to `Auto` (with `Dark` and `Light` options), and the narrow single-column `Config` window includes `Modules` (`open`/`close` and `hide`/`show` controls), a `15x10.5 pt` titlebar toggle for standalone `#1`/`#2`/`#3` menubar icons, `App icon`, and `Start on login`.
-
-Minimum requirements: macOS 11.0+ on Apple Silicon (`arm64`) or Intel (`x86_64`). Install or cleanly uninstall/purge using the dual-mode `.pkg` installers (`arm64` / `intel`) from [Releases](https://github.com/Unnidentified/pathp/releases/latest) or via Homebrew below.
+> 1. Each module window has it's own stay-on-top pin button on their top-right and their own quit button.
+> 2. You can disable each module individually (closes background process / removed from menubar popover).
+> 3. It's possible to allocate separate menu bar icons for each module, through the `config` window.
+> 4. macOS 11.0+ required for both intel / silicon macs. [`byper`](https://github.com/Unnidentified/byper) does not work on intel.
+> 5. Both, install or uninstall, using the same[`.pkg`](https://github.com/Unnidentified/pathp/releases/latest) installers.
 
 ### Install with Homebrew
 
@@ -30,4 +32,4 @@ If you use `adbpull` or `adbpush` and do not have `adb` installed yet:
 ```bash
 brew install --cask android-platform-tools
 ```
-> Released under the [MIT License](LICENSE). Includes vendored [cfwarpd](https://github.com/surendrajat/cfwarpd) (MIT), [byper](https://github.com/Unnidentified/byper) (MIT), and [FiraCode](https://github.com/tonsky/FiraCode) by Nikita Prokopov on Apple Silicon builds (see `Vendor/byper/THIRD_PARTY.md`).
+> Released under the [MIT License](LICENSE). Includes vendored [cfwarpd](https://github.com/surendrajat/cfwarpd) (MIT), [byper](https://github.com/Unnidentified/byper) (MIT), and [FiraCode](https://github.com/tonsky/FiraCode).
