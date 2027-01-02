@@ -14,7 +14,6 @@ From 2.2 onwards, each entry is written in the release description template from
 - Removed the up-front Screen Recording capture prompt from the `.pkg` installer ([#226](https://github.com/Unnidentified/pathp/pull/226))
 - Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text`, pre-warmed `Vision` `VNRecognizeTextRequest` in the background, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
 - Fixed `textext`'s first-capture stall by warming up `Vision` with a synthetic text bitmap at launch on `.userInitiated` QoS so both text detection and Stage 2 recognition/language models compile early, and added a `dnsgate`-style titlebar progress bar (`TitlebarLoadingController`) while `Reading text...` runs ([#230](https://github.com/Unnidentified/pathp/pull/230))
-- Replaced `dnsgate` screenshots containing a personal NextDNS profile ID (`2.5` and `2.6`) with an active `abc123` / `MyMac` capture, copied the `2.5` `squares` (`paper`) grid screenshot onto `2.6`, recaptured `2.7` `Config` at 2x Retina (`614x786`), aligned `2.6` `menubar.png` height (`width="133"`), and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226), [#227](https://github.com/Unnidentified/pathp/pull/227), [#228](https://github.com/Unnidentified/pathp/pull/228), [#229](https://github.com/Unnidentified/pathp/pull/229))
 
 </br>
 
@@ -40,7 +39,6 @@ From 2.2 onwards, each entry is written in the release description template from
 - Switched release and cask packaging to `.pkg`-only installers (`arm64` and `intel`, no DMGs) ([#227](https://github.com/Unnidentified/pathp/pull/227))
 - Removed the up-front Screen Recording capture prompt from the `.pkg` installer ([#226](https://github.com/Unnidentified/pathp/pull/226))
 - Made `textext`'s extracted text preview field editable so manual edits copy straight out via `Copy text`, pre-warmed `Vision` `VNRecognizeTextRequest` in the background, moved `screencapture` onto a `.userInteractive` queue with null stdio, and updated status feedback to `Reading text...` after capture selection ([#226](https://github.com/Unnidentified/pathp/pull/226))
-- Replaced `dnsgate` screenshots containing a personal NextDNS profile ID (`2.5` and `2.6`) with an active `abc123` / `MyMac` capture, copied the `2.5` `squares` (`paper`) grid screenshot onto `2.6`, and cleaned stale documentation references ([#226](https://github.com/Unnidentified/pathp/pull/226), [#227](https://github.com/Unnidentified/pathp/pull/227))
 
 </br>
 
